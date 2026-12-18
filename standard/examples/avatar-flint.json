@@ -1,0 +1,36 @@
+{
+  "v": "1.0",
+  "body": {
+    "plan": "biped",
+    "height": 1940,
+    "breadth": 360,
+    "head": 180,
+    "surface": "#D18A62",
+    "eyes": "#09283A",
+    "pattern": "plain",
+    "crest": "none"
+  },
+  "wear": {
+    "head": {
+      "kind": "hood",
+      "color": "#1E796F"
+    },
+    "torso": {
+      "kind": "shirt",
+      "color": "#FAC04A"
+    },
+    "face": {
+      "kind": "glasses",
+      "color": "#1F2533"
+    },
+    "back": {
+      "kind": "cape",
+      "color": "#349B78"
+    }
+  },
+  "support": "cane",
+  "anchors": [
+    "support",
+    "wear.face"
+  ]
+}

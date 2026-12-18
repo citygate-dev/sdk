@@ -1,0 +1,41 @@
+{
+  "v": "1.0",
+  "plans": [
+    "float"
+  ],
+  "steps": {
+    "height": 100,
+    "breadth": 25,
+    "head": 25
+  },
+  "palette": [],
+  "patterns": [
+    "band",
+    "stripe",
+    "spot",
+    "plain"
+  ],
+  "crests": [
+    "sweep",
+    "coil",
+    "none",
+    "spike"
+  ],
+  "tail": true,
+  "wings": true,
+  "wear": {
+    "torso": [
+      "armor"
+    ],
+    "head": [
+      "crown"
+    ],
+    "face": [
+      "visor"
+    ],
+    "back": [
+      "cape"
+    ]
+  },
+  "supports": []
+}

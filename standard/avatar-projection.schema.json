@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Eidoweave 1.0 projection",
+  "$comment": "Apply the wire and semantic checks in spec/1.0.md separately.",
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$",
+      "maxLength": 7
+    }
+  },
+  "type": "object",
+  "properties": {
+    "view": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "const": "1.0"
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "plan": {
+              "enum": [
+                "biped",
+                "quadruped",
+                "float"
+              ]
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 5000
+            },
+            "breadth": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 1500
+            },
+            "head": {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 700
+            },
+            "surface": {
+              "$ref": "#/$defs/color"
+            },
+            "accent": {
+              "$ref": "#/$defs/color"
+            },
+            "eyes": {
+              "$ref": "#/$defs/color"
+            },
+            "crestColor": {
+              "$ref": "#/$defs/color"
+            },
+            "crest": {
+              "enum": [
+                "none",
+                "short",
+                "coil",
+                "sweep",
+                "spike"
+              ]
+            },
+            "pattern": {
+              "enum": [
+                "plain",
+                "stripe",
+                "spot",
+                "band"
+              ]
+            },
+            "tail": {
+              "type": "boolean"
+            },
+            "wings": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "plan"
+          ]
+        },
+        "wear": {
+          "type": "object",
+          "properties": {
+            "torso": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "shirt",
+                    "coat",
+                    "robe",
+                    "armor"
+                  ]
+                },
+                "color": {
+                  "$ref": "#/$defs/color"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "color"
+              ]
+            },
+            "head": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "cap",
+                    "hood",
+                    "crown"
+                  ]
+                },
+                "color": {
+                  "$ref": "#/$defs/color"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "color"
+              ]
+            },
+            "face": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "glasses",
+                    "visor",
+                    "mask"
+                  ]
+                },
+                "color": {
+                  "$ref": "#/$defs/color"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "color"
+              ]
+            },
+            "back": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "pack",
+                    "cape"
+                  ]
+                },
+                "color": {
+                  "$ref": "#/$defs/color"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "color"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        },
+        "support": {
+          "enum": [
+            "chair",
+            "cane",
+            "frame"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "body"
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "pattern": "^extensions\\.[a-z][a-z0-9]{0,15}(\\.[a-z][a-z0-9]{0,15}){2,4}$(?![\\s\\S])",
+                "type": "string"
+              },
+              "reason": {
+                "enum": [
+                  "opaque"
+                ]
+              },
+              "anchored": {
+                "const": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "body.plan"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "fallback"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "body.pattern",
+                  "body.crest"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "fallback",
+                  "omit"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "body.height",
+                  "body.breadth",
+                  "body.head"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "step"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "body.surface",
+                  "body.accent",
+                  "body.eyes",
+                  "body.crestColor"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "palette"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "support",
+                  "body.tail",
+                  "body.wings"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "omit"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "enum": [
+                  "wear.torso",
+                  "wear.head",
+                  "wear.face",
+                  "wear.back"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "omit",
+                  "fallback",
+                  "palette",
+                  "fallback+palette"
+                ]
+              },
+              "anchored": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason",
+              "anchored"
+            ]
+          }
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 25
+    },
+    "blocked": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "view",
+    "changes",
+    "blocked"
+  ],
+  "if": {
+    "properties": {
+      "changes": {
+        "contains": {
+          "properties": {
+            "anchored": {
+              "const": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "blocked": {
+        "const": true
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "blocked": {
+        "const": false
+      }
+    }
+  }
+}

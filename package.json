@@ -1,0 +1,36 @@
+{
+  "name": "citygate",
+  "version": "0.1.0",
+  "description": "Connect a web world to Citygate, the router between virtual worlds: gates, signed passes, avatars and items.",
+  "type": "module",
+  "exports": {
+    ".": "./sdk/citygate.js",
+    "./avatar": "./sdk/citygate-avatar.js",
+    "./gate": "./sdk/gate.js",
+    "./standard/*": "./standard/*"
+  },
+  "files": [
+    "sdk",
+    "standard",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "metaverse",
+    "portal",
+    "webxr",
+    "threejs",
+    "avatar",
+    "interoperability",
+    "mcp"
+  ],
+  "homepage": "https://citygate.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/citygate-dev/sdk.git"
+  },
+  "license": "MIT",
+  "sideEffects": [
+    "./sdk/gate.js"
+  ]
+}

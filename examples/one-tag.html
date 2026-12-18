@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One-tag world · Citygate example</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif;
+      background: radial-gradient(circle at 30% 20%, #2c5d3f, #0e2418 70%); color: #eaf5ec; }
+    main { max-width: 560px; padding: 32px; }
+    code { background: #0006; padding: 2px 6px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>A world with one tag</h1>
+  <p>This page has no Citygate code of its own. The gate button in the corner and the greeting come from a single line:</p>
+  <p><code>&lt;script src="https://citygate.dev/sdk/gate.js" data-world="your-world-id" defer&gt;&lt;/script&gt;</code></p>
+</main>
+<script src="https://citygate.dev/sdk/gate.js" data-world="your-world-id" defer></script>
+</body>
+</html>

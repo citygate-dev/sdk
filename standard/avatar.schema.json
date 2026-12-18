@@ -1,0 +1,695 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Eidoweave 1.0 avatar",
+  "$comment": "Apply the wire and semantic checks in spec/1.0.md separately.",
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$",
+      "maxLength": 7
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483647,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$(?![\\s\\S])"
+        },
+        {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/value"
+          }
+        },
+        {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$(?![\\s\\S])",
+            "not": {
+              "enum": [
+                "__proto__",
+                "prototype",
+                "constructor"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/value"
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": "1.0"
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "enum": [
+            "biped",
+            "quadruped",
+            "float"
+          ]
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 5000
+        },
+        "breadth": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 1500
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 700
+        },
+        "surface": {
+          "$ref": "#/$defs/color"
+        },
+        "accent": {
+          "$ref": "#/$defs/color"
+        },
+        "eyes": {
+          "$ref": "#/$defs/color"
+        },
+        "crestColor": {
+          "$ref": "#/$defs/color"
+        },
+        "crest": {
+          "enum": [
+            "none",
+            "short",
+            "coil",
+            "sweep",
+            "spike"
+          ]
+        },
+        "pattern": {
+          "enum": [
+            "plain",
+            "stripe",
+            "spot",
+            "band"
+          ]
+        },
+        "tail": {
+          "type": "boolean"
+        },
+        "wings": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "plan"
+      ]
+    },
+    "wear": {
+      "type": "object",
+      "properties": {
+        "torso": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "shirt",
+                "coat",
+                "robe",
+                "armor"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "color"
+          ]
+        },
+        "head": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "cap",
+                "hood",
+                "crown"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "color"
+          ]
+        },
+        "face": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "glasses",
+                "visor",
+                "mask"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "color"
+          ]
+        },
+        "back": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "pack",
+                "cape"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "color"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "support": {
+      "enum": [
+        "chair",
+        "cane",
+        "frame"
+      ]
+    },
+    "anchors": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "body.plan",
+          "body.height",
+          "body.breadth",
+          "body.head",
+          "body.surface",
+          "body.accent",
+          "body.eyes",
+          "body.crestColor",
+          "body.crest",
+          "body.pattern",
+          "body.tail",
+          "body.wings",
+          "wear.torso",
+          "wear.head",
+          "wear.face",
+          "wear.back",
+          "support"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 17
+    },
+    "extensions": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]{0,15}(\\.[a-z][a-z0-9]{0,15}){2,4}$(?![\\s\\S])"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": {
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*$(?![\\s\\S])",
+          "not": {
+            "enum": [
+              "__proto__",
+              "prototype",
+              "constructor"
+            ]
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/value"
+        },
+        "minProperties": 1
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "body"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.height"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "height"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.breadth"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "breadth"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.head"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "head"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.surface"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "surface"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.accent"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "accent"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.eyes"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "eyes"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.crestColor"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "crestColor"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.crest"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "crest"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.pattern"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "pattern"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.tail"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "tail"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "body.wings"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "required": [
+              "wings"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "wear.torso"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "wear"
+        ],
+        "properties": {
+          "wear": {
+            "required": [
+              "torso"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "wear.head"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "wear"
+        ],
+        "properties": {
+          "wear": {
+            "required": [
+              "head"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "wear.face"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "wear"
+        ],
+        "properties": {
+          "wear": {
+            "required": [
+              "face"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "wear.back"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "wear"
+        ],
+        "properties": {
+          "wear": {
+            "required": [
+              "back"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "anchors"
+        ],
+        "properties": {
+          "anchors": {
+            "contains": {
+              "const": "support"
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "support"
+        ]
+      }
+    }
+  ]
+}

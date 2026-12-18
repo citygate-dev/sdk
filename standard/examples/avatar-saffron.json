@@ -1,0 +1,41 @@
+{
+  "v": "1.0",
+  "body": {
+    "plan": "biped",
+    "height": 1720,
+    "breadth": 305,
+    "head": 218,
+    "surface": "#AC5839",
+    "pattern": "stripe",
+    "accent": "#FFD363",
+    "crest": "coil",
+    "crestColor": "#241B37",
+    "eyes": "#38EDD2",
+    "tail": false,
+    "wings": false
+  },
+  "wear": {
+    "torso": {
+      "kind": "coat",
+      "color": "#FA692D"
+    },
+    "face": {
+      "kind": "visor",
+      "color": "#077F8E"
+    }
+  },
+  "support": "chair",
+  "anchors": [
+    "body.surface"
+  ],
+  "extensions": {
+    "org.example.thread": {
+      "stitches": [
+        1,
+        3,
+        5
+      ],
+      "finish": "matte"
+    }
+  }
+}

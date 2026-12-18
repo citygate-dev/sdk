@@ -1,0 +1,27 @@
+{
+  "v": "1.0",
+  "body": {
+    "plan": "quadruped",
+    "height": 935,
+    "breadth": 470,
+    "head": 355,
+    "surface": "#197FAD",
+    "pattern": "spot",
+    "accent": "#AFFAD0",
+    "crest": "spike",
+    "crestColor": "#FF9138",
+    "eyes": "#FFD54C",
+    "tail": true,
+    "wings": false
+  },
+  "wear": {
+    "back": {
+      "kind": "pack",
+      "color": "#EB4464"
+    }
+  },
+  "anchors": [
+    "body.plan",
+    "body.tail"
+  ]
+}

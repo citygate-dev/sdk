@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Eidoweave 1.0 profile",
+  "$comment": "Apply the wire and semantic checks in spec/1.0.md separately.",
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": "1.0"
+    },
+    "plans": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "biped",
+          "quadruped",
+          "float"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 3
+    },
+    "steps": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "breadth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "height",
+        "breadth",
+        "head"
+      ]
+    },
+    "palette": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^#[0-9A-F]{6}$",
+        "maxLength": 7
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "crests": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "none",
+          "short",
+          "coil",
+          "sweep",
+          "spike"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 5
+    },
+    "patterns": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "plain",
+          "stripe",
+          "spot",
+          "band"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 4
+    },
+    "tail": {
+      "type": "boolean"
+    },
+    "wings": {
+      "type": "boolean"
+    },
+    "wear": {
+      "type": "object",
+      "properties": {
+        "torso": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "shirt",
+              "coat",
+              "robe",
+              "armor"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 4
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cap",
+              "hood",
+              "crown"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 3
+        },
+        "face": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "glasses",
+              "visor",
+              "mask"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 3
+        },
+        "back": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pack",
+              "cape"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 2
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "torso",
+        "head",
+        "face",
+        "back"
+      ]
+    },
+    "supports": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "chair",
+          "cane",
+          "frame"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 3
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "plans",
+    "steps",
+    "palette",
+    "crests",
+    "patterns",
+    "tail",
+    "wings",
+    "wear",
+    "supports"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://citygate.dev/standard/item.schema.json",
+  "title": "Citygate item stack 1.0",
+  "type": "object",
+  "required": ["id", "name"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "origin": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F<>]*$"},
+    "qty": {"type": "integer", "minimum": 1, "maximum": 9999, "default": 1},
+    "kind": {"enum": ["food", "drink", "tool", "wear", "material", "book", "token", "other"], "default": "other"},
+    "note": {"type": "string", "maxLength": 140, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F<>]*$"},
+    "attested": {"type": "boolean"},
+    "at": {"type": "string", "format": "date-time", "description": "When the stack last changed. Present in the traveler document, absent in a pass."}
+  }
+}

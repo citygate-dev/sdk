@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://citygate.dev/standard/traveler.schema.json",
+  "title": "Citygate traveler document 1.0",
+  "type": "object",
+  "required": ["citygate", "handle", "name", "email", "avatar", "inventory", "worlds", "identities", "passkeys", "created", "updated"],
+  "additionalProperties": false,
+  "properties": {
+    "citygate": {"const": "1.0"},
+    "handle": {"type": "string", "pattern": "^[a-z0-9_]{3,24}$"},
+    "name": {"type": ["string", "null"], "maxLength": 32},
+    "email": {"type": ["string", "null"], "format": "email", "maxLength": 254},
+    "avatar": {"anyOf": [{"type": "null"}, {"$ref": "avatar.schema.json"}]},
+    "inventory": {"type": "array", "maxItems": 128, "items": {"$ref": "item.schema.json"}},
+    "worlds": {"type": "array", "items": {"type": "object", "required": ["world", "first"], "additionalProperties": false,
+      "properties": {"world": {"type": "string"}, "first": {"type": "string", "format": "date-time"}}}},
+    "identities": {"type": "array", "items": {"type": "object", "required": ["provider"], "additionalProperties": false,
+      "properties": {"provider": {"enum": ["email", "google", "microsoft", "apple", "github", "discord"]}, "linked": {"type": "string", "format": "date-time"}}}},
+    "passkeys": {"type": "integer", "minimum": 0},
+    "created": {"type": "string", "format": "date-time"},
+    "updated": {"type": "string", "format": "date-time"}
+  }
+}

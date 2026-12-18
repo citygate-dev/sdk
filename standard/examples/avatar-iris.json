@@ -1,0 +1,29 @@
+{
+  "v": "1.0",
+  "body": {
+    "plan": "float",
+    "height": 1390,
+    "breadth": 405,
+    "head": 330,
+    "surface": "#A481F4",
+    "pattern": "band",
+    "accent": "#FFE66B",
+    "crest": "sweep",
+    "crestColor": "#34246D",
+    "eyes": "#B6FFF3",
+    "wings": true
+  },
+  "wear": {
+    "torso": {
+      "kind": "robe",
+      "color": "#5538C6"
+    },
+    "head": {
+      "kind": "crown",
+      "color": "#FFBA53"
+    }
+  },
+  "anchors": [
+    "body.wings"
+  ]
+}

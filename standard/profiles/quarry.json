@@ -1,0 +1,52 @@
+{
+  "v": "1.0",
+  "plans": [
+    "biped",
+    "quadruped"
+  ],
+  "steps": {
+    "height": 250,
+    "breadth": 100,
+    "head": 100
+  },
+  "palette": [
+    "#AC5839",
+    "#392641",
+    "#FFF2C8",
+    "#FFCC47",
+    "#ED5326",
+    "#067D96",
+    "#3EEFD2",
+    "#4364ED",
+    "#BC64E8",
+    "#C3E98F",
+    "#E83772",
+    "#ABC5FF"
+  ],
+  "patterns": [
+    "plain",
+    "stripe"
+  ],
+  "crests": [
+    "short",
+    "spike",
+    "none"
+  ],
+  "tail": true,
+  "wings": false,
+  "wear": {
+    "torso": [
+      "shirt"
+    ],
+    "head": [
+      "cap"
+    ],
+    "face": [],
+    "back": [
+      "pack"
+    ]
+  },
+  "supports": [
+    "chair"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "v": "1.0",
+  "plans": [
+    "biped",
+    "quadruped",
+    "float"
+  ],
+  "steps": {
+    "height": 1,
+    "breadth": 1,
+    "head": 1
+  },
+  "palette": [],
+  "patterns": [
+    "plain",
+    "stripe",
+    "spot",
+    "band"
+  ],
+  "crests": [
+    "none",
+    "short",
+    "coil",
+    "sweep",
+    "spike"
+  ],
+  "tail": true,
+  "wings": true,
+  "wear": {
+    "torso": [
+      "shirt",
+      "coat",
+      "robe",
+      "armor"
+    ],
+    "head": [
+      "cap",
+      "hood",
+      "crown"
+    ],
+    "face": [
+      "glasses",
+      "visor",
+      "mask"
+    ],
+    "back": [
+      "pack",
+      "cape"
+    ]
+  },
+  "supports": [
+    "chair",
+    "cane",
+    "frame"
+  ]
+}

@@ -1,0 +1,5 @@
+[
+  {"id": "zopf", "origin": "adliswil", "name": "Zopf", "qty": 2, "kind": "food", "note": "Still warm", "attested": true},
+  {"id": "sihl-pebble", "origin": "adliswil", "name": "Pebble from the Sihl", "qty": 1, "kind": "material", "attested": false},
+  {"id": "miners-lamp", "origin": "polkowice", "name": "Miner's lamp", "qty": 1, "kind": "tool", "attested": true}
+]
