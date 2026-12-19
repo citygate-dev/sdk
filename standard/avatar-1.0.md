@@ -1,6 +1,6 @@
-# Eidoweave 1.0 • Portable avatar intent
+# Citygate Avatar 1.0 • Portable avatar intent
 
-**Independent open specification | Edition 1.0.0 | Wire version 1.0**
+**Citygate open specification | Edition 1.0.0 | Wire version 1.0**
 
 This document defines a small appearance vocabulary, a destination capability vocabulary and an exact operation on the two. Its interoperability unit is a **request for traits**. Two compliant renderers can look very different. The invariant is that the same source and same capability profile yield the same requested values, adaptations and blocking decision, while the source remains recoverable.
 
@@ -142,6 +142,6 @@ Hosts MUST disclose recipient, purpose, retention and extension handling before 
 
 A 1.0 reader MUST reject any other `v` string, any unknown core member and any out-of-vocabulary value. An unknown conforming extension is valid. Implementations supporting multiple versions MUST dispatch explicitly, without guessing a nearest version. Negotiate a common version out of band. If there is none, decline or obtain explicit permission to create a new, separately validated source with migration losses shown.
 
-Patch editions clarify wording and repair implementation or vector defects without changing normative valid inputs or results. A new wire minor may add vocabulary or optional members with explicit opt-in. Existing unchanged valid inputs MUST keep their meaning and projection under a minor upgrade apart from version literals. Semantic reinterpretation, altered fallbacks, new required fields or changed limits require a new major. See [governance](../GOVERNANCE.md).
+Patch editions clarify wording and repair implementation or vector defects without changing normative valid inputs or results. A new wire minor may add vocabulary or optional members with explicit opt-in. Existing unchanged valid inputs MUST keep their meaning and projection under a minor upgrade apart from version literals. Semantic reinterpretation, altered fallbacks, new required fields or changed limits require a new major.
 
 Implementers SHOULD run the [conformance kit](../conformance/README.md) and disclose roles, version, toolchains, skipped cases, deviations and date. A conformance statement MUST include known limitations. No central certification, registration, endpoint or reserved file suffix is required.

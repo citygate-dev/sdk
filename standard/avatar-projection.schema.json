@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Eidoweave 1.0 projection",
+  "title": "Citygate Avatar 1.0 projection",
   "$comment": "Apply the wire and semantic checks in spec/1.0.md separately.",
   "$defs": {
     "color": {
