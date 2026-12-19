@@ -12,7 +12,7 @@ An item stack is a small JSON object that names something a traveler carries. It
 |---|---|---|
 | `id` | yes | Names the item inside its origin world. `a-z`, `0-9`, dot, dash and underscore, starting with a letter or digit, at most 64 characters. |
 | `origin` | yes | Id of the world the item comes from. Citygate fills it in. |
-| `name` | yes | What a player reads. 1 to 64 characters, no control characters, no `<` or `>`. |
+| `name` | yes | What a traveler reads. 1 to 64 characters, no control characters, no `<` or `>`. |
 | `qty` | no | Whole number from 1 to 9999. Missing means 1. |
 | `kind` | no | One of `food`, `drink`, `tool`, `wear`, `material`, `book`, `token`, `other`. Missing means `other`. |
 | `note` | no | Up to 140 characters of extra text. |
@@ -31,7 +31,7 @@ A signed-in traveler's stacks are kept in their Citygate account, at most 128 of
 3. **Show the name as text.** Never as HTML.
 4. **Decide what works.** A world chooses whether a foreign stack has any effect. Showing it is required, honouring it is not.
 5. **Trust by `attested`.** An unattested stack is a claim. Do not give anything of value for it. An attested stack was written by its origin world and Citygate vouches for that, after the pass signature has been verified.
-6. **Send what the player carries.** On leaving, pass the player's stacks from this world to `Citygate.leave({items})`. For items of this world the list is the whole truth: a stack that is no longer listed is removed from the account, unless it is attested.
+6. **Send what the traveler carries.** On leaving, pass the traveler's stacks from this world to `Citygate.leave({items})`. For items of this world the list is the whole truth: a stack that is no longer listed is removed from the account, unless it is attested.
 
 ## 4. Giving and taking back
 

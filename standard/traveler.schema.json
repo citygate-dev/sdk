@@ -10,6 +10,7 @@
     "handle": {"type": "string", "pattern": "^[a-z0-9_]{3,24}$"},
     "name": {"type": ["string", "null"], "maxLength": 32},
     "email": {"type": ["string", "null"], "format": "email", "maxLength": 254},
+    "lang": {"type": ["string", "null"], "pattern": "^[a-z]{2}(-[A-Z]{2})?$"},
     "avatar": {"anyOf": [{"type": "null"}, {"$ref": "avatar.schema.json"}]},
     "inventory": {"type": "array", "maxItems": 128, "items": {"$ref": "item.schema.json"}},
     "worlds": {"type": "array", "items": {"type": "object", "required": ["world", "first"], "additionalProperties": false,

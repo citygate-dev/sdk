@@ -24,6 +24,7 @@ One JSON document describes one account. Citygate stores exactly this, plus the 
 | `handle` | The unique name. 3 to 24 characters of `a-z`, `0-9` and underscore. No two accounts share one. The owner can change it while the new one is free. |
 | `name` | The display name, up to 32 characters. Not unique. |
 | `email` | A verified address, or null. It comes from an email code or from a sign-in provider that states it checked the address. One address belongs to one account. Worlds never receive it. |
+| `lang` | The language the traveler wants worlds in: an ISO 639-1 code (`pl`), optionally with a region (`de-CH`), or null. Optional: documents written before it existed leave it out. |
 | `avatar` | An Avatar 1.0 document, or null. |
 | `inventory` | Up to 128 item stacks, see Item 1.0. |
 | `worlds` | The worlds the traveler entered while signed in, with the first time. |
@@ -37,7 +38,7 @@ A sign-in that Citygate has seen before opens its account. A new one joins the a
 
 ## What a world sees
 
-A world never gets this document. It gets a pass with a pairwise `sub`, the handle, the display name, the avatar and up to 32 item stacks. With its world key it can read the same fields and the whole inventory for a `sub` it was given.
+A world never gets this document. It gets a pass with a pairwise `sub`, the handle, the display name, the language, the avatar and up to 32 item stacks. With its world key it can read the same fields and the whole inventory for a `sub` it was given.
 
 ## Durability
 

@@ -1,6 +1,16 @@
-# Citygate SDK
+<p align="center">
+  <a href="https://citygate.dev"><img src="https://raw.githubusercontent.com/citygate-dev/.github/main/profile/logo.png" alt="Citygate" width="96"></a>
+</p>
 
-[Citygate](https://citygate.dev) is a router between virtual worlds. A player walks into a gate in one world and steps out in another, with a name, an avatar and items. This repository holds everything a world needs: the SDK, the avatar, item and traveler standards, and examples. The Citygate service itself is run separately.
+<h1 align="center">Citygate SDK</h1>
+
+<p align="center">Everything a world needs to connect to Citygate, the metaverse router.</p>
+
+<p align="center">
+  <a href="https://citygate.dev">Website</a> · <a href="https://citygate.dev/docs/">Docs</a> · <a href="https://citygate.dev/worlds/">Worlds</a> · <a href="https://discord.gg/QwhcDttCq">Discord</a>
+</p>
+
+[Citygate](https://citygate.dev) is the metaverse router. A player walks into a gate in one world and steps out in another, with a name, an avatar and items. This repository holds everything a world needs: the SDK, the avatar, item and traveler standards, and examples. The Citygate service itself is run separately.
 
 ## Connect a world
 

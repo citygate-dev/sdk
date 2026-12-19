@@ -3,6 +3,7 @@
   "handle": "mira",
   "name": "Mira K",
   "email": "mira@example.org",
+  "lang": "en",
   "avatar": {"v": "1.0", "body": {"plan": "biped", "surface": "#C68642"}},
   "inventory": [{"id": "zopf", "origin": "adliswil", "name": "Zopf", "qty": 2, "kind": "food", "attested": true, "at": "2026-12-17T09:30:00.000Z"}],
   "worlds": [{"world": "adliswil", "first": "2026-12-17T09:12:00.000Z"}],

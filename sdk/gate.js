@@ -1,7 +1,7 @@
 // Citygate gate in one tag. No build, no code:
 //   <script src="https://citygate.example/sdk/gate.js" data-world="your-world-id" defer></script>
-// Shows a gate button that sends the player through the world's gate (default "main", which lets them
-// choose any connected world), and greets players who arrive through a gate.
+// Shows a gate button that sends the traveler through the world's gate (default "main", which lets them
+// choose any connected world), and greets travelers who arrive through a gate.
 //
 // Options, all optional, as data- attributes on the script tag:
 //   data-gate="main"            which gate the button opens
