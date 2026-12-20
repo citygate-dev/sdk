@@ -38,11 +38,37 @@ const session = () => { try { return globalThis.sessionStorage || null; } catch 
 /** The id of the world this traveler arrived from, or null. */
 export const cameFrom = () => session()?.getItem(CAME) || null;
 
+// What the traveler arrived with (name, avatar, items, language), kept for this tab. leave() sends it on unless
+// the world passes its own values, so nothing is lost in a world that does not use some of it.
+const CARRY = 'citygate-carry';
+/** What the traveler arrived with: {name, avatar, items, lang}, each possibly undefined. */
+export function carried() {
+  try { return JSON.parse(session()?.getItem(CARRY) || '{}'); } catch { return {}; }
+}
+
+/**
+ * The language to show this traveler, as a two-letter code. Their choice at Citygate comes first, then the
+ * browser's languages. Pass the languages your world supports to get one of them (the first is the fallback).
+ */
+export function language(supported) {
+  const wanted = [carried().lang, ...(globalThis.navigator?.languages || [globalThis.navigator?.language])]
+    .filter(Boolean).map(code => String(code).toLowerCase().slice(0, 2));
+  if (!supported?.length) return wanted[0] || null;
+  const offered = supported.map(code => String(code).toLowerCase().slice(0, 2));
+  return offered.find(code => wanted.includes(code)) ? wanted.find(code => offered.includes(code)) : offered[0];
+}
+
 /**
  * The URL that sends a traveler through a gate.
  * avatar follows the Citygate avatar standard, items the item standard: [{id, name, qty, kind, note}].
  */
 export function jumpURL({world, gate, to, name, avatar, items, lang} = {}) {
+  // Whatever the world does not set travels on as it arrived. Pass items: [] to send none.
+  const kept = carried();
+  if (name === undefined) name = kept.name;
+  if (avatar === undefined) avatar = kept.avatar;
+  if (items === undefined) items = kept.items;
+  if (lang === undefined) lang = kept.lang;
   const url = new URL('/jump', base());
   url.searchParams.set('from', world);
   if (gate) url.searchParams.set('gate', gate);
@@ -98,6 +124,12 @@ export function arrival({world, href = globalThis.location?.href, clean = true} 
   if (world && pass.aud !== world) return null;
   if (pass.exp + SKEW < Date.now() / 1000) return null;
   if (pass.from?.world && pass.from.world !== 'citygate') session()?.setItem(CAME, pass.from.world);
+  try {
+    session()?.setItem(CARRY, JSON.stringify({
+      name: pass.traveler?.name || undefined, avatar: pass.avatar || undefined,
+      items: pass.items?.length ? pass.items : undefined, lang: pass.traveler?.lang || undefined,
+    }));
+  } catch {}
   return pass;
 }
 

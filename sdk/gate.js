@@ -14,7 +14,8 @@
 //
 // For code: window.Citygate is the SDK once loaded, and the page gets two events.
 //   citygate:arrival   detail is the pass (unverified; call Citygate.verifyPass before trusting it)
-//   citygate:leave     detail is {name, avatar, items}; fill it in to send them along, or preventDefault() to stop
+//   citygate:leave     detail is {name, avatar, items, lang}, already holding what the traveler arrived with;
+//                      change it to send something else, or preventDefault() to stop
 (() => {
   const script = document.currentScript;
   if (!script || window.__citygateGate) return;
@@ -115,11 +116,13 @@
       }).catch(() => {});
     }
     button.addEventListener('click', () => {
-      const detail = {name: undefined, avatar: undefined, items: undefined};
+      // Starts as what the traveler arrived with, so it travels on even if the world changes nothing.
+      const kept = Citygate.carried();
+      const detail = {name: kept.name, avatar: kept.avatar, items: kept.items, lang: kept.lang};
       const go = window.dispatchEvent(new CustomEvent('citygate:leave', {detail, cancelable: true}));
       if (!go) return;
       button.disabled = true;
-      Citygate.leave({world, gate, name: detail.name, avatar: detail.avatar, items: detail.items, lang: document.documentElement.lang?.slice(0, 2) || undefined});
+      Citygate.leave({world, gate, name: detail.name, avatar: detail.avatar, items: detail.items, lang: detail.lang});
     });
   }).catch(error => console.warn('Citygate: the gate could not load.', error));
 })();
