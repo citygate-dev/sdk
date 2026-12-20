@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citygate · React Three Fiber</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin:0; color:white; background:#041826; font:16px system-ui; height:100dvh; display:grid; place-items:center; overflow:hidden }
+  #scene { height:min(100dvh, 140vw); width:100vw }
+  aside { position:fixed; bottom:5%; inset-inline:5%; text-align:center }
+  button { padding:.8em 1.3em; border:0; border-radius:1em; font:inherit }
+  output { display:block; margin:1em }
+  @media (max-height:500px) and (min-aspect-ratio: 3/2) {
+    aside { inset-inline: auto 2%; width: 25%; font-size:14px }
+  }
+</style>
+<script type="importmap">
+{"imports":{
+  "react":"https://esm.sh/react@19.2.0",
+  "react/jsx-runtime":"https://esm.sh/react@19.2.0/jsx-runtime",
+  "react-dom":"https://esm.sh/react-dom@19.2.0?external=react",
+  "react-dom/client":"https://esm.sh/react-dom@19.2.0/client?external=react",
+  "three":"https://esm.sh/three@0.181.0",
+  "@react-three/fiber":"https://esm.sh/@react-three/fiber@9.4.0?external=react,react-dom,three",
+  "citygate":"../sdk/citygate.js",
+  "citygate/ring":"../sdk/citygate-ring.js",
+  "citygate/r3f":"../web/r3f.js"
+}}
+</script>
+<body data-world="">
+<div id="scene"></div>
+<aside><output>Click the gate or use the button.</output><button>Enter gate</button></aside>
+<script type="module">
+  import {createElement as h} from 'react';
+  import {createRoot} from 'react-dom/client';
+  import {Canvas} from '@react-three/fiber';
+  import {CitygatePortal} from 'citygate/r3f';
+  import {portal, loaded} from './demo.js';
+
+  createRoot(document.querySelector('#scene')).render(
+    h(Canvas, {onCreated: loaded, camera: {position: [0, 0, 7.3], fov: 54}},
+      h('ambientLight', {intensity: 2}),
+      h(CitygatePortal, {...portal, position: [0, -1.54, 0]})));
+</script>
+</body></html>

@@ -14,7 +14,7 @@
 
 ## Connect a world
 
-**With a coding agent.** Paste this into Claude Code, Codex, Cursor or any other agent inside your world's project:
+**With a coding agent.** Open your world’s project and paste the following prompt into your coding agent.
 
 ```
 Install a Citygate portal in this world. Instructions: https://citygate.dev/api/guide
@@ -28,10 +28,11 @@ Or add the MCP server: `https://citygate.dev/api/mcp`.
 <script src="https://citygate.dev/sdk/gate.js" data-world="your-world-id" defer></script>
 ```
 
-**From npm.**
+**Install the SDK and CLI** from the [Citygate downloads](https://citygate.dev/docs/build/engines/).
 
 ```sh
-npm install citygate
+npm install https://citygate.dev/downloads/citygate.tgz
+npx citygate --help
 ```
 
 ```js
@@ -49,10 +50,15 @@ Citygate.leave({world: 'my-world', gate: 'main', name, avatar, items});   // sen
 | Path | What |
 | --- | --- |
 | `sdk/citygate.js` | Arrival, leaving, pass verification, the directory, Sign in with Citygate. No dependencies. |
+| `cli/citygate.mjs` | Installable CLI. Run `npx citygate doctor` in a connected project with owner or administrator access. |
+| `web/` | TypeScript declarations and optional Three.js, React Three Fiber, A-Frame, Babylon.js, PlayCanvas, platform and Vibe Jam modules. |
+| `sdk/citygate-journey.js` | Optional trip controls via `citygate/journey`. |
 | `sdk/gate.js` | The one-tag gate: a button and an arrival greeting for any page. |
 | `sdk/citygate-avatar.js` | Reference implementation of the avatar standard: `parse`, `project`, `encode`. |
 | `standard/` | Avatar 1.0, item 1.0 and traveler 1.0, with JSON schemas, profiles and examples. |
-| `examples/` | A page connected with one tag, and a page using the SDK. |
+| `examples/` | One tag, SDK, Three.js and React Three Fiber. Serve this folder's parent over HTTP and open `/examples/three.html` or `/examples/r3f.html`. |
+
+See [engine integrations](ENGINES.md) for the native bridges and the independent [protocol kit](https://citygate.dev/downloads/citygate-protocol.zip). The 3D examples load their rendering libraries from esm.sh. Set the body’s `data-world` to your connected world ID to enable navigation.
 
 The 3D gate, the tunnel and the waiting screen live in [citygate-dev/gate-kit](https://github.com/citygate-dev/gate-kit). They are optional: a world may draw its gates any way it likes.
 

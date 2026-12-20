@@ -87,13 +87,21 @@
     const pass = Citygate.arrival({world});
     // Who arrived stays known for this tab, so the button can say who is traveling on.
     const memory = `citygate:traveler:${world}`;
-    if (pass) {
+    if (pass && !pass.preview) {
       try { sessionStorage.setItem(memory, JSON.stringify({name: pass.traveler?.name || null, handle: pass.traveler?.handle || null, account: Boolean(pass.traveler?.account)})); } catch { /* storage off */ }
     }
     let traveler = null;
     try { traveler = JSON.parse(sessionStorage.getItem(memory) || 'null'); } catch { /* storage off */ }
+    if (pass?.preview) traveler = pass.traveler;
     if (pass) {
       window.dispatchEvent(new CustomEvent('citygate:arrival', {detail: pass}));
+      if (pass.tour || pass.together) import(`${origin}/sdk/citygate-journey.js`)
+        .then(({showJourney}) => showJourney(pass,{origin})).catch(() => {});
+      // For async engines call ready() yourself. Simple published pages may opt into load as their ready signal.
+      if (option('ready') === 'load') {
+        if (document.readyState === 'complete') void Citygate.ready();
+        else window.addEventListener('load', () => void Citygate.ready(), {once:true});
+      }
       if (option('welcome') !== 'off') {
         const who = pass.traveler?.name || pass.traveler?.handle;
         const from = pass.from?.world && pass.from.world !== 'citygate' ? pass.from.name || pass.from.world : null;

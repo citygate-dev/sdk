@@ -33,18 +33,50 @@ function fromBase64url(text) {
 }
 
 // The world the traveler last arrived from, kept for this tab so a "back" gate knows where to lead.
-const CAME = 'citygate-came-from';
+let activeWorld = '';
+const cameKey = id => 'citygate-came-from:' + id;
+const carryKey = id => 'citygate-carry:' + id;
 const session = () => { try { return globalThis.sessionStorage || null; } catch { return null; } };
 /** The id of the world this traveler arrived from, or null. */
-export const cameFrom = () => session()?.getItem(CAME) || null;
+export const cameFrom = (id = activeWorld) => preview ? null : session()?.getItem(cameKey(id)) || null;
 
 // What the traveler arrived with (name, avatar, items, language), kept for this tab. leave() sends it on unless
 // the world passes its own values, so nothing is lost in a world that does not use some of it.
-const CARRY = 'citygate-carry';
 /** What the traveler arrived with: {name, avatar, items, lang}, each possibly undefined. */
-export function carried() {
-  try { return JSON.parse(session()?.getItem(CARRY) || '{}'); } catch { return {}; }
+export function carried(id = activeWorld) {
+  if (preview) return preview.cargo || {};
+  try { return JSON.parse(session()?.getItem(carryKey(id)) || '{}'); } catch { return {}; }
 }
+
+// A sandbox is display data, never a pass. Keep the marker in the fragment
+// across reloads and never save the test guest over the real traveler's state.
+let preview = null;
+function previewArrival(encoded, world) {
+  preview = {world, invalid: true};
+  try {
+    if (encoded.length > 8192) return null;
+    const fixture = JSON.parse(new TextDecoder().decode(fromBase64url(encoded)));
+    const {nonce, expires, gate, cargo} = fixture;
+    if (fixture.v !== 1 || fixture.iss !== base() || fixture.world !== world ||
+      !/^[a-z0-9-]{1,40}$/.test(world || '') || !/^[a-z0-9-]{1,32}$/.test(gate || '') ||
+      !/^[a-zA-Z0-9_-]{24}$/.test(nonce || '') || !Number.isSafeInteger(expires) || expires < Date.now() ||
+      typeof cargo?.avatar !== 'string' || !Array.isArray(cargo.items)) return null;
+    const items = cargo.items.map(item => ({...item, attested: false}));
+    preview = {world, nonce, expires, cargo: {name: 'Mira', lang: 'de', avatar: cargo.avatar, items}};
+    return {preview: true, aud: world, exp: Math.floor(expires / 1000), attested: false,
+      from: {world: 'citygate', name: 'Citygate sandbox', gate: null}, to: {world, gate},
+      traveler: {name: 'Mira', handle: null, account: false, lang: 'de'}, avatar: cargo.avatar, items};
+  } catch { return null; }
+}
+function previewReturn(world, gate) {
+  const target = new URL('/sandbox/', base());
+  target.searchParams.set('world', preview?.world || world || '');
+  if (!preview?.invalid && preview?.expires > Date.now() && world === preview.world) {
+    target.hash = new URLSearchParams({result: preview.nonce, gate: gate || '', ready: preview.ready ? '1' : '0'}).toString();
+  } else target.hash = 'expired=1';
+  return target.href;
+}
+const inPreview = () => preview || new URLSearchParams(globalThis.location?.hash?.slice(1)).has('citygate_preview');
 
 /**
  * The language to show this traveler, as a two-letter code. Their choice at Citygate comes first, then the
@@ -63,8 +95,9 @@ export function language(supported) {
  * avatar follows the Citygate avatar standard, items the item standard: [{id, name, qty, kind, note}].
  */
 export function jumpURL({world, gate, to, name, avatar, items, lang} = {}) {
+  if (inPreview()) return previewReturn(world, gate);
   // Whatever the world does not set travels on as it arrived. Pass items: [] to send none.
-  const kept = carried();
+  const kept = carried(world);
   if (name === undefined) name = kept.name;
   if (avatar === undefined) avatar = kept.avatar;
   if (items === undefined) items = kept.items;
@@ -73,9 +106,10 @@ export function jumpURL({world, gate, to, name, avatar, items, lang} = {}) {
   url.searchParams.set('from', world);
   if (gate) url.searchParams.set('gate', gate);
   if (to) url.searchParams.set('to', to);
-  const back = cameFrom();
+  const back = cameFrom(world);
   if (back && back !== world) url.searchParams.set('back', back);
   const cargo = {};
+  if (arrivalEvent?.world === world && arrivalEvent.ready) cargo.previousReceipt = arrivalEvent.receipt;
   if (name) cargo.name = name;
   if (avatar) cargo.avatar = typeof avatar === 'string' ? avatar : JSON.stringify(avatar);
   if (items?.length) cargo.items = items;
@@ -108,9 +142,11 @@ export function readPass(token) {
  * Returns null for a normal visit, an expired pass or a pass meant for another world.
  */
 export function arrival({world, href = globalThis.location?.href, clean = true} = {}) {
+  if (world) activeWorld = world;
   if (!href) return null;
   const url = new URL(href);
   const fragment = new URLSearchParams(url.hash.slice(1));
+  if (fragment.has('citygate_preview')) return previewArrival(fragment.get('citygate_preview'), world);
   const token = fragment.get('citygate');
   if (!token) return null;
   if (clean && globalThis.history?.replaceState) {
@@ -123,14 +159,81 @@ export function arrival({world, href = globalThis.location?.href, clean = true} 
   if (origin && pass.iss !== origin) return null;
   if (world && pass.aud !== world) return null;
   if (pass.exp + SKEW < Date.now() / 1000) return null;
-  if (pass.from?.world && pass.from.world !== 'citygate') session()?.setItem(CAME, pass.from.world);
+  activeWorld = world || pass.aud;
+  preview = null;
+  arrivalEvent = origin && typeof pass.receipt === 'string' && pass.receipt.length <= 4096
+    ? {world:activeWorld, receipt:pass.receipt, ready:false, endpoint:new URL('/api/arrivals',origin)} : null;
+  if (arrivalEvent) void acknowledge(arrivalEvent,'read');
   try {
-    session()?.setItem(CARRY, JSON.stringify({
+    if (pass.from?.world && pass.from.world !== 'citygate') session()?.setItem(cameKey(activeWorld), pass.from.world);
+    else session()?.removeItem(cameKey(activeWorld));
+    session()?.setItem(carryKey(activeWorld), JSON.stringify({
       name: pass.traveler?.name || undefined, avatar: pass.avatar || undefined,
       items: pass.items?.length ? pass.items : undefined, lang: pass.traveler?.lang || undefined,
     }));
   } catch {}
   return pass;
+}
+
+// Optional telemetry is deliberately separate from pass verification and never blocks spawning.
+// Start sending the read immediately. ready() is an explicit signal from the engine.
+let arrivalEvent = null;
+async function acknowledge(event,stage) {
+  try {
+    const result = await fetch(event.endpoint, {method:'POST',mode:'cors',credentials:'omit',keepalive:true,
+      referrerPolicy:'no-referrer',redirect:'error',headers:{'content-type':'application/json'},
+      body:JSON.stringify({receipt:event.receipt,stage})});
+    return result.ok;
+  } catch { return false; }
+}
+
+export async function ready() {
+  if (preview) { preview.ready = true; return false; }
+  const event = arrivalEvent;
+  if (!event || event.world !== activeWorld) return false;
+  if (event.ready) return true;
+  event.sending ??= acknowledge(event,'ready').then(ok => {
+    event.ready = ok;
+    event.sending = null;
+    return ok;
+  });
+  return event.sending;
+}
+
+/** Paint the approved public destination picture on a ring horizon or a textured flat mesh. */
+export async function previewGate({world:id,gate,THREE,mesh}={}) {
+  if (!id || !gate || !mesh?.material || !THREE?.TextureLoader) return false;
+  try {
+    const result = await fetch(new URL('/api/worlds/' + encodeURIComponent(id) + '/preview/' + encodeURIComponent(gate), base()),
+      {mode:'cors',credentials:'omit',referrerPolicy:'no-referrer'});
+    if (!result.ok) return false;
+    const {preview:image} = await result.json();
+    if (!image || new URL(image).protocol !== 'https:') return false;
+    const material = mesh.material;
+    let disposed = false;
+    const gone = () => { disposed = true; };
+    material.addEventListener('dispose',gone);
+    let texture;
+    try { texture = await new THREE.TextureLoader().loadAsync(image); }
+    finally { material.removeEventListener('dispose',gone); }
+    if (disposed || mesh.material !== material) { texture.dispose(); return false; }
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const remove = () => {
+      material.removeEventListener('dispose',remove);
+      texture.dispose();
+    };
+    material.userData.citygateRemove?.();
+    material.userData.citygateRemove = remove;
+    material.addEventListener('dispose',remove);
+    if (material.uniforms?.uPreview) {
+      material.uniforms.uPreview.value = texture;
+      material.uniforms.uPicture.value = 1;
+    } else {
+      material.map = texture;
+      material.needsUpdate = true;
+    }
+    return true;
+  } catch { return false; }
 }
 
 let keys;
@@ -183,12 +286,13 @@ export async function worlds({query} = {}) {
 // Your world sends a visitor to Citygate and gets them back with a pass that names them:
 // a stable id for your world, their handle, display name, look and items. No passwords or emails reach you.
 
-const SIGNIN = 'citygate-signin';
+const signInKey = id => 'citygate-signin:' + id;
 
 /** Sends the visitor to Citygate to sign in. They return to your arrival page with a sign-in pass. */
 export function signIn({world: id} = {}) {
+  if (inPreview()) throw new Error('Citygate: sign-in is disabled in the sandbox.');
   const state = toBase64url(crypto.getRandomValues(new Uint8Array(18)));
-  sessionStorage.setItem(SIGNIN, state);
+  sessionStorage.setItem(signInKey(id), state);
   const url = new URL('/jump', base());
   url.search = new URLSearchParams({from: 'citygate', to: id, signin: '1', state}).toString();
   window.location.assign(url.href);
@@ -200,8 +304,8 @@ export function signIn({world: id} = {}) {
  */
 export async function completeSignIn(pass, {world: id} = {}) {
   if (!pass || pass.purpose !== 'signin') return null;
-  const expected = sessionStorage.getItem(SIGNIN);
-  sessionStorage.removeItem(SIGNIN);
+  const expected = sessionStorage.getItem(signInKey(id));
+  sessionStorage.removeItem(signInKey(id));
   const checked = await verifyPass(pass.token, {world: id});
   if (!expected || checked.state !== expected) throw new Error('Citygate: this sign-in was not started here');
   if (!checked.sub) throw new Error('Citygate: the pass names no account');

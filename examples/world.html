@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:,">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Citygate example world</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 32px; background: #10161f; color: #e8eef9; }
+    main { max-width: 720px; margin: 0 auto; }
+    pre { background: #0007; padding: 12px; border-radius: 8px; overflow: auto; font-size: 13px; }
+    button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #fff3; background: #2f8fe0; color: #fff; cursor: pointer; margin: 0 8px 8px 0; }
+    .muted { color: #9aa8c2; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Example world <span id="id" class="muted"></span></h1>
+  <p class="muted">A page that does nothing but read the Citygate pass on arrival and offer its gates. Copy the script below into any web world.</p>
+  <h2>Arrival</h2>
+  <pre id="arrival">No pass. This was a normal visit.</pre>
+  <p id="verified" class="muted"></p>
+  <h2>Sign in with Citygate</h2>
+  <p><button id="login">Sign in with Citygate</button> <span id="user" class="muted">Not signed in.</span></p>
+  <h2>Gates</h2>
+  <div id="gates"></div>
+</main>
+<script type="module">
+  import * as Citygate from '../sdk/citygate.js';
+  Citygate.configure({origin: 'https://citygate.dev'});
+  import {showJourney} from '../sdk/citygate-journey.js';
+  const world = new URLSearchParams(location.search).get('world') || 'example';
+  document.getElementById('id').textContent = `· ${world}`;
+
+  const pass = Citygate.arrival({world});
+  if (pass) {
+    if (pass.tour || pass.together) showJourney(pass, {origin: 'https://citygate.dev'});
+    const {from, to, traveler, items, preview} = pass;
+    document.getElementById('arrival').textContent = JSON.stringify({from,to,traveler,items,preview}, null, 2);
+    if (pass.preview) {
+      document.getElementById('login').parentElement.hidden = true;
+      document.getElementById('verified').textContent = 'Sandbox guest · no live credentials.';
+    }
+    else Citygate.verifyPass(pass.token, {world})
+      .then(() => { document.getElementById('verified').textContent = 'Signature verified with Citygate keys.'; })
+      .catch(error => { document.getElementById('verified').textContent = error.message; });
+  }
+
+  document.getElementById('login').onclick = () => Citygate.signIn({world});
+  if (!pass?.preview) Citygate.completeSignIn(pass, {world})
+    .then(user => { if (user) document.getElementById('user').textContent = `Signed in as ${user.name || 'a traveler'} · id ${user.id}`; })
+    .catch(error => { document.getElementById('user').textContent = error.message; });
+
+  Citygate.world(world).then(record => {
+    for (const gate of record.gates) {
+      const button = document.createElement('button');
+      button.textContent = `${gate.label} →`;
+      button.onclick = () => Citygate.leave({world, gate: gate.id, name: 'Example traveler',
+        avatar: {v: '1.0', body: {plan: 'biped', surface: '#C68642'}}, items: [{id: 'map', name: 'Folded map', kind: 'book'}]});
+      document.getElementById('gates').append(button);
+    }
+    void Citygate.ready();
+  }).catch(error => { document.getElementById('gates').textContent = error.message; });
+</script>
+</body>
+</html>

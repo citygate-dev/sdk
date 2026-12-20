@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citygate · Three.js</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin:0; color:white; background:#041826; font: 16px system-ui; overflow:hidden }
+  aside { position:fixed; bottom:5%; inset-inline:5%; text-align:center }
+  button { padding:.8em 1.3em; border:0; border-radius:1em; font:inherit }
+  output { display:block; margin:1em }
+  @media (max-height:500px) and (min-aspect-ratio: 3/2) {
+    aside { inset-inline: auto 2%; width: 25%; font-size:14px }
+  }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://esm.sh/three@0.181.0",
+  "citygate":"../sdk/citygate.js",
+  "citygate/ring":"../sdk/citygate-ring.js",
+  "citygate/three":"../web/three.js"
+}}
+</script>
+<body data-world="">
+<aside><output>Press ↑ or ↓ to walk, or use the button.</output><button>Enter gate</button></aside>
+<script type="module">
+  import * as THREE from 'three';
+  import {createPortal} from 'citygate/three';
+  import {portal, loaded} from './demo.js';
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(54, 1, .02, 100);
+  camera.position.set(0, 1.54, 7.3);
+  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  document.body.append(renderer.domElement);
+  const gate = createPortal(portal);
+  scene.add(gate.group, new THREE.HemisphereLight(0xffffff, 0x224488, 2));
+  function resize() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.position.z = Math.max(7.3, 5.1 / camera.aspect);
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  }
+  addEventListener('resize', resize);
+  resize();
+  const held = new Set();
+  addEventListener('keydown', e => held.add(e.key));
+  addEventListener('keyup', e => held.delete(e.key));
+  addEventListener('blur', () => held.clear());
+  let previous;
+  renderer.setAnimationLoop(ms => {
+    const dt = Math.min(.1, (ms - (previous ?? ms)) / 1000);
+    previous = ms;
+    camera.position.z += (held.has('ArrowDown') - held.has('ArrowUp')) * dt * 3;
+    gate.update(ms / 1000, camera);
+    renderer.render(scene, camera);
+  });
+  loaded();
+</script>
+</body></html>

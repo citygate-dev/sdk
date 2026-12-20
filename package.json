@@ -1,18 +1,85 @@
 {
   "name": "citygate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Connect a web world to Citygate, the router between virtual worlds: gates, signed passes, avatars and items.",
   "type": "module",
   "exports": {
-    ".": "./sdk/citygate.js",
-    "./avatar": "./sdk/citygate-avatar.js",
+    ".": {
+      "types": "./sdk/citygate.d.ts",
+      "import": "./sdk/citygate.js",
+      "default": "./sdk/citygate.js"
+    },
+    "./avatar": {
+      "types": "./sdk/citygate-avatar.d.ts",
+      "import": "./sdk/citygate-avatar.js",
+      "default": "./sdk/citygate-avatar.js"
+    },
+    "./ring": {
+      "types": "./sdk/citygate-ring.d.ts",
+      "import": "./sdk/citygate-ring.js",
+      "default": "./sdk/citygate-ring.js"
+    },
+    "./journey": {
+      "types": "./sdk/citygate-journey.d.ts",
+      "import": "./sdk/citygate-journey.js",
+      "default": "./sdk/citygate-journey.js"
+    },
+    "./three": {
+      "types": "./web/three.d.ts",
+      "import": "./web/three.js",
+      "default": "./web/three.js"
+    },
+    "./r3f": {
+      "types": "./web/r3f.d.ts",
+      "import": "./web/r3f.js",
+      "default": "./web/r3f.js"
+    },
+    "./engines": {
+      "types": "./web/engines.d.ts",
+      "import": "./web/engines.js",
+      "default": "./web/engines.js"
+    },
+    "./platforms": {
+      "types": "./web/platforms.d.ts",
+      "import": "./web/platforms.js",
+      "default": "./web/platforms.js"
+    },
+    "./vibejam": {
+      "types": "./web/vibejam.d.ts",
+      "import": "./web/vibejam.js",
+      "default": "./web/vibejam.js"
+    },
     "./gate": "./sdk/gate.js",
     "./standard/*": "./standard/*"
+  },
+  "bin": {
+    "citygate": "cli/citygate.mjs"
+  },
+  "types": "./sdk/citygate.d.ts",
+  "peerDependencies": {
+    "three": ">=0.150.0",
+    "react": ">=18",
+    "@react-three/fiber": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "@react-three/fiber": {
+      "optional": true
+    }
   },
   "files": [
     "sdk",
     "standard",
+    "web",
+    "cli",
+    "examples",
     "README.md",
+    "ENGINES.md",
     "LICENSE"
   ],
   "keywords": [

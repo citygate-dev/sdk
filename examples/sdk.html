@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" href="data:,">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Citygate example world</title>
@@ -25,20 +26,28 @@
   <div id="gates"></div>
 </main>
 <script type="module">
-  import * as Citygate from 'https://citygate.dev/sdk/citygate.js';
+  import * as Citygate from '../sdk/citygate.js';
+  Citygate.configure({origin: 'https://citygate.dev'});
+  import {showJourney} from '../sdk/citygate-journey.js';
   const world = new URLSearchParams(location.search).get('world') || 'example';
   document.getElementById('id').textContent = `· ${world}`;
 
   const pass = Citygate.arrival({world});
   if (pass) {
-    document.getElementById('arrival').textContent = JSON.stringify({...pass, token: pass.token.slice(0, 24) + '…'}, null, 2);
-    Citygate.verifyPass(pass.token, {world})
+    if (pass.tour || pass.together) showJourney(pass, {origin: 'https://citygate.dev'});
+    const {from, to, traveler, items, preview} = pass;
+    document.getElementById('arrival').textContent = JSON.stringify({from,to,traveler,items,preview}, null, 2);
+    if (pass.preview) {
+      document.getElementById('login').parentElement.hidden = true;
+      document.getElementById('verified').textContent = 'Sandbox guest · no live credentials.';
+    }
+    else Citygate.verifyPass(pass.token, {world})
       .then(() => { document.getElementById('verified').textContent = 'Signature verified with Citygate keys.'; })
       .catch(error => { document.getElementById('verified').textContent = error.message; });
   }
 
   document.getElementById('login').onclick = () => Citygate.signIn({world});
-  Citygate.completeSignIn(pass, {world})
+  if (!pass?.preview) Citygate.completeSignIn(pass, {world})
     .then(user => { if (user) document.getElementById('user').textContent = `Signed in as ${user.name || 'a traveler'} · id ${user.id}`; })
     .catch(error => { document.getElementById('user').textContent = error.message; });
 
@@ -50,6 +59,7 @@
         avatar: {v: '1.0', body: {plan: 'biped', surface: '#C68642'}}, items: [{id: 'map', name: 'Folded map', kind: 'book'}]});
       document.getElementById('gates').append(button);
     }
+    void Citygate.ready();
   }).catch(error => { document.getElementById('gates').textContent = error.message; });
 </script>
 </body>
