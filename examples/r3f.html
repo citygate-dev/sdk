@@ -35,9 +35,10 @@
   import {createRoot} from 'react-dom/client';
   import {Canvas} from '@react-three/fiber';
   import {CitygatePortal} from 'citygate/r3f';
-  import {portal, loaded} from './demo.js';
+  import {portal, loaded, webgl, withoutScene} from './demo.js';
 
-  createRoot(document.querySelector('#scene')).render(
+  if (!webgl) withoutScene();
+  else createRoot(document.querySelector('#scene')).render(
     h(Canvas, {onCreated: loaded, camera: {position: [0, 0, 7.3], fov: 54}},
       h('ambientLight', {intensity: 2}),
       h(CitygatePortal, {...portal, position: [0, -1.54, 0]})));

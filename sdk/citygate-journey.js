@@ -1,6 +1,6 @@
 // Optional trip controls. The pass is untrusted. Only use a well-formed public tour identifier,
-// never a return URL from a world. A group's invitation stays exclusively in the Citygate tab.
-export function showJourney(arrival, {origin = new URL(import.meta.url).origin} = {}) {
+// never a return URL from a world. Links go to the origin the SDK uses, or to where this file was loaded from. A group's invitation stays exclusively in the Citygate tab.
+export function showJourney(arrival, {origin = globalThis[Symbol.for('citygate.origin')] || new URL(import.meta.url).origin} = {}) {
   const tour = typeof arrival?.tour === 'string' && /^[\w-]{24}$/.test(arrival.tour) ? arrival.tour : null;
   const world = arrival?.to?.world;
   const together = arrival?.together === true;

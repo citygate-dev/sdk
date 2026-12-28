@@ -9,10 +9,13 @@ const own = (() => {
   } catch { return null; }
 })();
 let origin = own;
+// Where the optional modules, like the trip controls, find Citygate too when they are bundled with a game.
+const SHARED = Symbol.for('citygate.origin');
+if (own) globalThis[SHARED] = own;
 const SKEW = 60;
 
 export function configure(options = {}) {
-  if (options.origin) origin = new URL(options.origin).origin;
+  if (options.origin) globalThis[SHARED] = origin = new URL(options.origin).origin;
   return {origin};
 }
 
@@ -36,16 +39,26 @@ function fromBase64url(text) {
 let activeWorld = '';
 const cameKey = id => 'citygate-came-from:' + id;
 const carryKey = id => 'citygate-carry:' + id;
-const session = () => { try { return globalThis.sessionStorage || null; } catch { return null; } };
+// An embedded or locked-down page may have no storage. Then this copy lasts until the traveler leaves the page.
+const memory = new Map();
+function keep(key, value) {
+  memory.delete(key);
+  try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); }
+  catch { memory.set(key, value); }
+}
+function kept(key) {
+  if (memory.has(key)) return memory.get(key);
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
 /** The id of the world this traveler arrived from, or null. */
-export const cameFrom = (id = activeWorld) => preview ? null : session()?.getItem(cameKey(id)) || null;
+export const cameFrom = (id = activeWorld) => preview ? null : kept(cameKey(id)) || null;
 
 // What the traveler arrived with (name, avatar, items, language), kept for this tab. leave() sends it on unless
 // the world passes its own values, so nothing is lost in a world that does not use some of it.
 /** What the traveler arrived with: {name, avatar, items, lang}, each possibly undefined. */
 export function carried(id = activeWorld) {
   if (preview) return preview.cargo || {};
-  try { return JSON.parse(session()?.getItem(carryKey(id)) || '{}'); } catch { return {}; }
+  try { return JSON.parse(kept(carryKey(id)) || '{}'); } catch { return {}; }
 }
 
 // A sandbox is display data, never a pass. Keep the marker in the fragment
@@ -97,11 +110,11 @@ export function language(supported) {
 export function jumpURL({world, gate, to, name, avatar, items, lang} = {}) {
   if (inPreview()) return previewReturn(world, gate);
   // Whatever the world does not set travels on as it arrived. Pass items: [] to send none.
-  const kept = carried(world);
-  if (name === undefined) name = kept.name;
-  if (avatar === undefined) avatar = kept.avatar;
-  if (items === undefined) items = kept.items;
-  if (lang === undefined) lang = kept.lang;
+  const had = carried(world);
+  if (name === undefined) name = had.name;
+  if (avatar === undefined) avatar = had.avatar;
+  if (items === undefined) items = had.items;
+  if (lang === undefined) lang = had.lang;
   const url = new URL('/jump', base());
   url.searchParams.set('from', world);
   if (gate) url.searchParams.set('gate', gate);
@@ -164,14 +177,11 @@ export function arrival({world, href = globalThis.location?.href, clean = true} 
   arrivalEvent = origin && typeof pass.receipt === 'string' && pass.receipt.length <= 4096
     ? {world:activeWorld, receipt:pass.receipt, ready:false, endpoint:new URL('/api/arrivals',origin)} : null;
   if (arrivalEvent) void acknowledge(arrivalEvent,'read');
-  try {
-    if (pass.from?.world && pass.from.world !== 'citygate') session()?.setItem(cameKey(activeWorld), pass.from.world);
-    else session()?.removeItem(cameKey(activeWorld));
-    session()?.setItem(carryKey(activeWorld), JSON.stringify({
-      name: pass.traveler?.name || undefined, avatar: pass.avatar || undefined,
-      items: pass.items?.length ? pass.items : undefined, lang: pass.traveler?.lang || undefined,
-    }));
-  } catch {}
+  keep(cameKey(activeWorld), pass.from?.world && pass.from.world !== 'citygate' ? pass.from.world : null);
+  keep(carryKey(activeWorld), JSON.stringify({
+    name: pass.traveler?.name || undefined, avatar: pass.avatar || undefined,
+    items: pass.items?.length ? pass.items : undefined, lang: pass.traveler?.lang || undefined,
+  }));
   return pass;
 }
 
@@ -200,40 +210,63 @@ export async function ready() {
   return event.sending;
 }
 
-/** Paint the approved public destination picture on a ring horizon or a textured flat mesh. */
+// The newest previewGate call for each mesh. An older answer that arrives late is thrown away.
+const asked = new WeakMap();
+
+/**
+ * Paint the approved public destination picture on a ring horizon or a textured flat mesh. Call it again after the gate
+ * leads somewhere else. Without a picture the mesh goes back to what it showed before. Resolves to true once painted.
+ */
 export async function previewGate({world:id,gate,THREE,mesh}={}) {
   if (!id || !gate || !mesh?.material || !THREE?.TextureLoader) return false;
+  const material = mesh.material;
+  const key = id + '/' + gate;
+  const ask = {};
+  asked.set(mesh, ask);
+  const latest = () => asked.get(mesh) === ask && mesh.material === material;
+  const clear = () => { if (latest()) material.userData.citygateRemove?.(); return false; };
+  // Another gate's picture never stays. The same gate keeps its own while Citygate cannot be asked.
+  const unanswered = () => material.userData.citygatePicture === key ? false : clear();
+  let image;
   try {
     const result = await fetch(new URL('/api/worlds/' + encodeURIComponent(id) + '/preview/' + encodeURIComponent(gate), base()),
       {mode:'cors',credentials:'omit',referrerPolicy:'no-referrer'});
-    if (!result.ok) return false;
-    const {preview:image} = await result.json();
-    if (!image || new URL(image).protocol !== 'https:') return false;
-    const material = mesh.material;
-    let disposed = false;
-    const gone = () => { disposed = true; };
-    material.addEventListener('dispose',gone);
-    let texture;
-    try { texture = await new THREE.TextureLoader().loadAsync(image); }
-    finally { material.removeEventListener('dispose',gone); }
-    if (disposed || mesh.material !== material) { texture.dispose(); return false; }
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const remove = () => {
-      material.removeEventListener('dispose',remove);
-      texture.dispose();
-    };
-    material.userData.citygateRemove?.();
-    material.userData.citygateRemove = remove;
-    material.addEventListener('dispose',remove);
-    if (material.uniforms?.uPreview) {
-      material.uniforms.uPreview.value = texture;
-      material.uniforms.uPicture.value = 1;
-    } else {
-      material.map = texture;
-      material.needsUpdate = true;
-    }
-    return true;
-  } catch { return false; }
+    if (!result.ok) return result.status >= 500 || result.status === 429 ? unanswered() : clear();
+    image = (await result.json()).preview;
+  } catch { return unanswered(); }
+  try { if (!image || new URL(image).protocol !== 'https:') return clear(); } catch { return clear(); }
+  if (!latest()) return false;
+  let disposed = false;
+  const gone = () => { disposed = true; };
+  material.addEventListener('dispose',gone);
+  let texture;
+  try { texture = await new THREE.TextureLoader().loadAsync(image); }
+  catch { return clear(); }
+  finally { material.removeEventListener('dispose',gone); }
+  if (disposed || !latest()) { texture.dispose(); return false; }
+  texture.colorSpace = THREE.SRGBColorSpace;
+  material.userData.citygateRemove?.();
+  const uniforms = material.uniforms?.uPreview ? material.uniforms : null;
+  const before = uniforms ? null : material.map;
+  const remove = () => {
+    material.removeEventListener('dispose',remove);
+    if (uniforms) { uniforms.uPicture.value = 0; uniforms.uPreview.value = null; }
+    else { material.map = before; material.needsUpdate = true; }
+    delete material.userData.citygateRemove;
+    delete material.userData.citygatePicture;
+    texture.dispose();
+  };
+  material.userData.citygateRemove = remove;
+  material.userData.citygatePicture = key;
+  material.addEventListener('dispose',remove);
+  if (uniforms) {
+    uniforms.uPreview.value = texture;
+    uniforms.uPicture.value = 1;
+  } else {
+    material.map = texture;
+    material.needsUpdate = true;
+  }
+  return true;
 }
 
 let keys;
@@ -274,12 +307,13 @@ export async function world(id) {
 }
 
 /** Connected worlds, optionally filtered. */
-export async function worlds({query} = {}) {
+export async function worlds({query, limit, cursor} = {}) {
   const url = new URL('/api/worlds', base());
-  if (query) url.searchParams.set('q', query);
+  for (const [name, value] of Object.entries({q: query, limit, cursor})) if (value) url.searchParams.set(name, value);
   const response = await fetch(url, {mode: 'cors'});
   if (!response.ok) throw new Error('Citygate: directory unavailable');
-  return (await response.json()).worlds;
+  const {worlds: page, total, next} = await response.json();
+  return Object.assign(page, {total, next});
 }
 
 // Sign in with Citygate ------------------------------------------------------

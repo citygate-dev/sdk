@@ -35,7 +35,7 @@ const spawn = pass?.to?.gate === 'pier' ? 'pier' : 'main';
 document.querySelector('#leave').onclick = () => Citygate.leave({world, gate: 'main'});
 ```
 
-Use the gate ID only to select a known spawn point. A preview has no token. Before trusting identity or items, check `!pass.preview` and use [pass verification](https://citygate.dev/docs/build/sdk/). An ordinary visit has no pass. Call `void Citygate.ready()` when the scene and its controls are available. For optional trip controls call `showJourney(pass, {origin: 'https://citygate.dev'})` from `citygate/journey`.
+Use the gate ID only to select a known spawn point. A preview has no token. Before trusting identity or items, check `!pass.preview` and use [pass verification](https://citygate.dev/docs/build/sdk/). An ordinary visit has no pass. Call `void Citygate.ready()` when the scene and its controls are available. For optional trip controls call `showJourney(pass)` from `citygate/journey`. It uses the address given to `configure()`.
 
 ## Three.js
 
@@ -52,7 +52,7 @@ renderer.setAnimationLoop(ms => {
 });
 ```
 
-The group's origin sits on the ground. The gate detects a crossing through the opening, even after rotation or a long frame. Pass an object at eye or torso height. Omit it for a button-only gate and call `gate.enter()`. Call `gate.dispose()` when removing the scene. An optional `onEnter(route)` callback replaces navigation so you can ask first and call `Citygate.leave(route)` after confirmation.
+The group's origin sits on the ground. The gate detects a crossing through the opening, even after rotation or a long frame. Not every browser has WebGL. Keep a plain button that calls `Citygate.leave({world, gate})`, as the example does, so travelers can leave without the scene. Pass an object at eye or torso height. Omit it for a button-only gate and call `gate.enter()`. Walking in opens the gate only while it and its parents are visible. Set `gate.enabled` to `true` or `false` to decide that yourself, for example while the game loads. `gate.enter()` always works. Call `gate.dispose()` when removing the scene. An optional `onEnter(route)` callback replaces navigation so you can ask first and call `Citygate.leave(route)` after confirmation.
 
 ## React Three Fiber
 
@@ -71,6 +71,8 @@ export function Scene() {
 ```
 
 Clicking the gate works without movement controls. The optional `walk` prop checks the camera by default. For a third-person view, pass a ref to a chest-height object in `traveler`.
+
+A gate that is hidden with `visible={false}`, on itself or on a parent, opens neither on a click nor on walking in. Pass `enabled={ready}` to switch both off while the gate stays in view, or `enabled` to keep a hidden gate working.
 
 ## A-Frame, Babylon.js and PlayCanvas
 
@@ -103,7 +105,7 @@ Unpack [the engine files](https://citygate.dev/downloads/citygate-engines.zip) a
 - **Unity** · Copy the Unity folder into Assets, including its .meta file. Place `CitygatePortal.prefab`, set IDs and assign the local traveler.
 - **Unreal Engine 5** · Put the plugin in `Plugins/Citygate`, rebuild the C++ project and call **Open Citygate** from a local button.
 
-Unity and Godot web exports use `bridge.js` and `citygate.js` beside their page. Load `bridge.js` as a module before starting the game. The engine sees a gate match. The SDK handles the pass. Use a single arrival handler on each page.
+Unity and Godot web exports use `bridge.js` and `citygate.js` beside their page. Load `bridge.js` as a module before starting the game. The engine sees a gate match and whether the trip is a sandbox preview, so it can skip saves and rewards. The SDK handles the pass. Use a single arrival handler on each page.
 
 Native exports open the system browser. For arrival on a device, host the included `native.html` on your verified site and replace its app link with an HTTPS link associated with your app. Provide a web fallback. Choose **listed** for a link-only page. Leave passes and cargo out of native URLs.
 

@@ -34,7 +34,7 @@ export interface Pass {
   together?: boolean
 }
 export type Preview = Pick<Pass, 'aud' | 'exp' | 'attested' | 'from' | 'to' | 'traveler' | 'avatar' | 'items'> &
-  {preview: true, token?: never, purpose?: never}
+  {preview: true, token?: never, purpose?: never, instance?: never, tour?: never, together?: never}
 export interface Cargo {name?: string, avatar?: string, items?: Item[], lang?: string}
 export interface Jump {
   world: string
@@ -80,7 +80,8 @@ export function readPass(token: string): Pass | null
 export function arrival(options?: {world?: string, href?: string, clean?: boolean}): Pass | Preview | null
 export function verifyPass(token: string, options?: {world?: string}): Promise<Pass>
 export function world(id: string): Promise<World>
-export function worlds(options?: {query?: string}): Promise<World[]>
+/** One page of the directory, up to 50 worlds. total counts all matches; pass next as cursor until it is null. */
+export function worlds(options?: {query?: string, limit?: number, cursor?: string | null}): Promise<World[] & {total: number, next: string | null}>
 export function signIn(options: {world: string}): void
 export function completeSignIn(pass: Pass | Preview | null, options?: {world?: string}): Promise<{
   id: string, handle: string | null, name: string | null, avatar: string | null, items: Item[], pass: Pass

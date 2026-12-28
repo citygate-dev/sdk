@@ -11,6 +11,12 @@ export function createPortal(options) {
   const current = new THREE.Vector3();
   let tracked = null;
   let disposed = false;
+  // A gate nobody can see must not send anybody away. enabled = true or false decides regardless of what is visible.
+  const active = () => {
+    if (typeof portal.enabled === 'boolean') return portal.enabled;
+    for (let at = group; at; at = at.parent) if (!at.visible) return false;
+    return true;
+  };
 
   function enter() {
     if (!disposed) activate();
@@ -38,10 +44,10 @@ export function createPortal(options) {
       inside = y >= bottom && x * x + dy * dy <= radius * radius;
     }
     const distance = Math.hypot(current.x, current.y - center.y, current.z);
-    ring.update(seconds, Math.max(0, 1 - distance / (radius * 3)), inside ? 1 : 0);
+    ring.update(seconds, Math.max(0, 1 - distance / (radius * 3)), inside && active() ? 1 : 0);
     previous.copy(current);
     tracked = traveler;
-    if (inside) enter();
+    if (inside && active()) enter();
   }
 
   function dispose() {
@@ -51,5 +57,6 @@ export function createPortal(options) {
     tracked = null;
   }
 
-  return {group, update, enter, dispose, setStyle: ring.setStyle};
+  const portal = {group, update, enter, dispose, setStyle: ring.setStyle, enabled: options.enabled, get active() { return active(); }};
+  return portal;
 }

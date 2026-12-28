@@ -1,10 +1,11 @@
 // Citygate gate in one tag. No build, no code:
 //   <script src="https://citygate.example/sdk/gate.js" data-world="your-world-id" defer></script>
-// Shows a gate button that sends the traveler through the world's gate (default "main", which lets them
-// choose any connected world), and greets travelers who arrive through a gate.
+// Shows a gate button that sends the traveler through one of the world's gates, and greets travelers who arrive
+// through a gate. One tag and one button per page: open further gates with Citygate.leave({world, gate}).
 //
 // Options, all optional, as data- attributes on the script tag:
-//   data-gate="main"            which gate the button opens
+//   data-gate="pier"            which gate the button opens. Default: "main", or the world's only gate. A world with
+//                               several gates and no "main" has to name one
 //   data-label="To Adliswil"    button text, default the gate's label from Citygate
 //   data-position="bottom-right" bottom-left, top-right, top-left
 //   data-welcome="off"          no greeting when someone arrives
@@ -18,23 +19,27 @@
 //                      change it to send something else, or preventDefault() to stop
 (() => {
   const script = document.currentScript;
-  if (!script || window.__citygateGate) return;
+  if (!script) return;
+  if (window.__citygateGate) {
+    console.warn('Citygate: only the first gate.js tag on a page is used. Open other gates from your page with Citygate.leave({world, gate}).');
+    return;
+  }
   window.__citygateGate = true;
   const option = (name, fallback) => script.dataset[name] ?? fallback;
   const world = option('world');
   const origin = new URL(option('citygate') || script.src).origin;
   if (!world) { console.warn('Citygate: add data-world="<your world id>" to the gate.js script tag.'); return; }
-  const gate = option('gate', 'main');
 
   const css = `
-    :host { all: initial; position: fixed; z-index: 2147483000; font: 600 15px/1.2 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    :host { all: initial; box-sizing: border-box; max-width: calc(100vw - 36px); position: fixed; z-index: 2147483000; font: 600 15px/1.2 "Segoe UI", system-ui, -apple-system, sans-serif; }
     :host([data-at="bottom-right"]) { right: 18px; bottom: 18px; } :host([data-at="bottom-left"]) { left: 18px; bottom: 18px; }
     :host([data-at="top-right"]) { right: 18px; top: 18px; } :host([data-at="top-left"]) { left: 18px; top: 18px; }
+    .stack > * { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }
     .stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
     :host([data-at$="left"]) .stack { align-items: flex-start; }
     :host([data-at^="top"]) .stack { flex-direction: column-reverse; }
-    button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
-      padding: 8px 16px 8px 8px; border-radius: 999px; color: #f2f7fb; background: #041826e6;
+    button { all: unset; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 10px; cursor: pointer;
+      padding: 8px 16px 8px 8px; border-radius: 26px; color: #f2f7fb; background: #041826e6;
       border: 1px solid rgba(160, 195, 230, .35); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); backdrop-filter: blur(6px);
       transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
     button:hover { transform: translateY(-1px); border-color: #4fb4ff; box-shadow: 0 6px 28px rgba(79, 180, 255, .45); }
@@ -42,6 +47,7 @@
     svg { width: 30px; height: 30px; flex: none; }
     button:hover .horizon { animation: ripple 1.2s ease-in-out infinite; }
     @keyframes ripple { 50% { opacity: .65; } }
+    button > span { min-width: 0; }
     .via { font-weight: 500; font-size: 11px; color: #a3b6c8; display: block; letter-spacing: .02em; }
     .toast { max-width: 320px; padding: 12px 16px; border-radius: 12px; color: #f2f7fb; background: #041826f2;
       border: 1px solid rgba(160, 195, 230, .35); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); font-weight: 500;
@@ -92,7 +98,7 @@
     }
     let traveler = null;
     try { traveler = JSON.parse(sessionStorage.getItem(memory) || 'null'); } catch { /* storage off */ }
-    if (pass?.preview) traveler = pass.traveler;
+    if (pass?.preview || !traveler) traveler = pass?.traveler || null;
     if (pass) {
       window.dispatchEvent(new CustomEvent('citygate:arrival', {detail: pass}));
       if (pass.tour || pass.together) import(`${origin}/sdk/citygate-journey.js`)
@@ -112,24 +118,41 @@
     const button = document.createElement('button');
     button.type = 'button';
     const as = option('traveler') !== 'off' && traveler
-      ? traveler.account ? `Signed in as ${escape(traveler.name || `@${traveler.handle}`)}` : `Guest${traveler.name ? ` · ${escape(traveler.name)}` : ''}`
+      ? traveler.account ? `Signed in as ${escape(traveler.name || `@${traveler.handle}`)}` : `Guest${traveler.name ? ` \u00b7 ${escape(traveler.name)}` : ''}`
       : 'Travel to another world';
     button.innerHTML = `${ring}<span><span class="label">${escape(option('label', 'Citygate'))}</span><span class="via">${as}</span></span>`;
     button.title = 'Travel to another world through Citygate';
     stack.append(button);
-    if (!option('label')) {
-      Citygate.world(world).then(record => {
-        const found = record.gates?.find(g => g.id === gate);
-        if (found?.label) button.querySelector('.label').textContent = found.label;
-      }).catch(() => {});
-    }
-    button.addEventListener('click', () => {
+    // Which gate the button opens, checked against the world's record. Resolves to a gate id, or to null when the tag has
+    // to name one. Without a record (Citygate cannot be reached, or the world is new) the tag's own choice stands.
+    const named = option('gate');
+    const chosen = Citygate.world(world).then(({gates = []}) => {
+      const found = gates.find(g => g.id === (named || 'main')) || (!named && gates.length === 1 ? gates[0] : null);
+      if (found && !option('label') && found.label) button.querySelector('.label').textContent = found.label;
+      if (found) return found.id;
+      const ids = gates.map(g => g.id).join(', ');
+      // A named gate may be newer than Citygate's copy of the world's file, which the jump reads again.
+      if (named) console.warn(`Citygate: "${world}" has no gate "${named}" yet. Its gates: ${ids || 'none'}. Check data-gate or your citygate.json.`);
+      else if (ids) console.warn(`Citygate: "${world}" has several gates and none is called "main". Add data-gate to the gate.js tag with one of: ${ids}.`);
+      return named || (ids ? null : 'main');
+    }).catch(() => named || 'main');
+    // The browser's Back can bring this page back as it was left, with the button still disabled.
+    window.addEventListener('pageshow', event => { if (event.persisted) button.disabled = false; });
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      // Citygate being slow never holds a traveler back for long.
+      const gate = named || await Promise.race([chosen, new Promise(done => setTimeout(done, 3000, 'main'))]);
+      if (!gate) {
+        button.disabled = false;
+        toast('This gate is not set up yet.<small>Site owner: name the gate with data-gate in the gate.js tag.</small>');
+        return;
+      }
       // Starts as what the traveler arrived with, so it travels on even if the world changes nothing.
       const kept = Citygate.carried();
       const detail = {name: kept.name, avatar: kept.avatar, items: kept.items, lang: kept.lang};
       const go = window.dispatchEvent(new CustomEvent('citygate:leave', {detail, cancelable: true}));
-      if (!go) return;
-      button.disabled = true;
+      if (!go) { button.disabled = false; return; }
       Citygate.leave({world, gate, name: detail.name, avatar: detail.avatar, items: detail.items, lang: detail.lang});
     });
   }).catch(error => console.warn('Citygate: the gate could not load.', error));

@@ -19,6 +19,9 @@
 //   preset   'ring' | 'arch' | 'plain'  (default 'ring')
 //   label    optional short text shown above the gate (needs `document`)
 //   light    add a soft PointLight inside the gate (default false)
+//   still    true: no rippling, turning, surge or flash. The lamps still show how near the traveler is.
+//            false: always animated. Left out, the gate follows the visitor's prefers-reduced-motion setting,
+//            also when it changes while the page is open.
 //
 // group: origin on the ground under the gate centre, gate in the local XY plane,
 // travelers cross along Z. group.userData.citygate describes the aperture.
@@ -37,7 +40,11 @@ const DEFAULTS = Object.freeze({
   preset: 'ring',
   label: '',
   light: false,
+  still: null,
 });
+
+// Live: .matches changes with the system setting.
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
 const PRESETS = ['ring', 'arch', 'plain'];
 const CHEVRONS = 9;
@@ -62,6 +69,7 @@ function normalizeStyle(input, base) {
   if (PRESETS.indexOf(input.preset) !== -1) s.preset = input.preset;
   if ('label' in input) s.label = input.label == null ? '' : String(input.label).slice(0, 40);
   if (typeof input.light === 'boolean') s.light = input.light;
+  if (typeof input.still === 'boolean' || input.still === null) s.still = input.still;
   return s;
 }
 
@@ -749,10 +757,12 @@ export function createRing(THREE, options = {}) {
     if (disposed) return;
     const t = typeof time === 'number' && Number.isFinite(time) ? time : 0;
     const n = clamp01(near);
-    const l = clamp01(leaving);
+    const still = style.still ?? Boolean(reducedMotion?.matches);
+    const l = still ? 0 : clamp01(leaving);
+    if (still) { surgeX = 0; surgeV = 0; }
 
     // surge spring: an increasing `leaving` kicks the horizon toward +Z, then it wobbles back
-    if (haveTime) {
+    if (haveTime && !still) {
       let dt = t - lastTime;
       if (dt > 0 && dt < 0.5) {
         const rate = (l - lastLeaving) / dt;
@@ -788,7 +798,7 @@ export function createRing(THREE, options = {}) {
     if (bandMats.length) {
       const glow = 0.1 + n * 0.75 + l * 0.6;
       for (let i = 0; i < bandMats.length; i++) bandMats[i].emissiveIntensity = glow;
-      const turn = n * 0.25 + l * 0.08;
+      const turn = still ? 0 : n * 0.25 + l * 0.08;
       for (let i = 0; i < bandTextures.length; i++) bandTextures[i].offset.x = turn;
     }
 
@@ -798,8 +808,9 @@ export function createRing(THREE, options = {}) {
 
     if (horizonMat) {
       const u = horizonMat.uniforms;
-      u.uTime.value = t;
-      u.uNear.value = n;
+      // The ripples also move with uNear, so a still horizon ignores it.
+      if (!still) u.uTime.value = t;
+      u.uNear.value = still ? 0 : n;
       u.uLeaving.value = l;
       u.uSurge.value = surgeX;
     }

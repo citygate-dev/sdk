@@ -2,32 +2,98 @@
 // Citygate CLI · one file, no dependencies, Node 18+.
 //   node citygate.mjs connect --url https://example.org/play --name "My World" [--public ./public]
 //   node citygate.mjs settings
+//   node citygate.mjs reread
 //   node citygate.mjs set --json settings.json
+//   node citygate.mjs set --world my-world --gate main --to '*'
 // connect prints one link for the world's owner to approve, waits for it, and keeps the access token in your user
 // folder (~/.citygate/credentials.json, like gh or npm do), never in the project.
 import {existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {dirname, join, relative} from 'node:path';
 import {homedir} from 'node:os';
 import {createRequire} from 'node:module';
 
 const DEFAULT = 'https://citygate.dev';
 const FILE = '.citygate.json';
 const CREDENTIALS = join(homedir(), '.citygate', 'credentials.json');
+const PENDING = join(homedir(), '.citygate', 'pending.json');
+// What each command takes: options with a value, switches without one, and how many words. Anything else stops the
+// command before it sends a request: a mistyped --world must never fall back to the saved world.
+const TAKES = {
+  connect: {values: ['url', 'name', 'description', 'id', 'scope', 'public', 'wait']},
+  doctor: {values: ['world'], switches: ['browser', 'json', 'strict']},
+  status: {values: ['world', 'wait'], words: 1},
+  settings: {values: ['world']},
+  reread: {values: ['world']},
+  set: {values: ['world', 'json', 'visibility', 'entry', 'names', 'gate', 'to']},
+  stats: {values: ['world', 'days']},
+  update: {values: ['world', 'name', 'description', 'url']},
+  worlds: {switches: ['all'], words: 1},
+  show: {values: ['world'], words: 1},
+  guide: {words: 1},
+  admin: {values: ['reason'], words: 2},
+};
+// How this copy was started, for the commands it suggests: npm puts it into node_modules or on the PATH, and a
+// downloaded file runs with node.
+const SELF = (() => {
+  const path = process.argv[1] || 'citygate.mjs';
+  if (/[\\/]node_modules[\\/]/.test(path)) return 'npx citygate';
+  if (!/\.mjs$/.test(path)) return 'citygate';
+  const file = relative(process.cwd(), path) || path;
+  return `node ${/\s/.test(file) ? `"${file}"` : file}`;
+})();
+const STAR = "Quote a star as '*', or the shell replaces it with file names.";
+function parse(command, rest) {
+  const {values = [], switches = [], words: most = 0} = TAKES[command];
+  const known = [...values, 'citygate', ...switches];
+  const flags = {};
+  const words = [];
+  for (let i = 0; i < rest.length; i++) {
+    if (!rest[i].startsWith('--')) { words.push(rest[i]); continue; }
+    const at = rest[i].indexOf('=');
+    const name = rest[i].slice(2, at < 0 ? undefined : at);
+    if (!known.includes(name)) throw new Error(`${command} has no option --${name}. It takes ${known.map(k => '--' + k).join(', ')}.`);
+    if (Object.hasOwn(flags, name)) throw new Error(`--${name} is given twice.`);
+    if (switches.includes(name)) {
+      if (at >= 0) throw new Error(`--${name} takes no value.`);
+      flags[name] = true;
+      continue;
+    }
+    const value = at >= 0 ? rest[i].slice(at + 1) : rest[i + 1]?.startsWith('--') ? undefined : rest[++i];
+    // Only a description can be emptied.
+    if (value === undefined || (!value.trim() && name !== 'description')) throw new Error(`--${name} needs a value, like --${name} <value> or --${name}=<value>.`);
+    flags[name] = value;
+  }
+  if (words.length > most) throw new Error(`Unexpected argument "${words[most]}". ${command === 'set' ? STAR : 'Put a value with spaces in quotes.'}`);
+  return {flags, words};
+}
 const [command, ...rest] = process.argv.slice(2);
-const flags = {};
-const words = [];
-for (let i = 0; i < rest.length; i++) {
-  if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true;
-  else words.push(rest[i]);
+const asksHelp = !command || ['help', '--help', '-h'].includes(command) || rest.includes('--help') || rest.includes('-h');
+let flags = {}, words = [];
+try {
+  if (!asksHelp) {
+    if (!Object.hasOwn(TAKES, command)) throw new Error(`There is no command "${command}". Run it without arguments to see them.`);
+    ({flags, words} = parse(command, rest));
+    if (flags.world !== undefined && !/^[a-z0-9-]{1,40}$/.test(flags.world)) throw new Error(`"${flags.world}" is not a world id. Ids use a-z, 0-9 and dashes.`);
+  }
+} catch (error) {
+  console.error(`citygate: ${error.message}`);
+  process.exit(1);
 }
 const read = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return {}; } };
 const saved = read(FILE);
-const origin = String(flags.citygate || process.env.CITYGATE_URL || saved.citygate || DEFAULT).replace(/\/+$/, '');
+// Connections started in this folder that nobody approved yet, newest first.
+const waitingHere = Object.entries(read(PENDING)).map(([id, entry]) => ({id, ...entry}))
+  .filter(entry => entry.folder === process.cwd() && Date.parse(entry.expires) > Date.now()).sort((a, b) => b.at - a.at);
+const resumed = command === 'status' ? waitingHere.find(entry => (words[0] ? entry.code === words[0] : !flags.world || entry.world === flags.world)) : null;
+const origin = String(resumed?.origin || flags.citygate || process.env.CITYGATE_URL || saved.citygate || DEFAULT).replace(/\/+$/, '');
 const world = flags.world || saved.world;
 const credentials = read(CREDENTIALS);
 const key = process.env.CITYGATE_KEY || credentials[`${origin} ${world}`];
 
 async function call(method, path, body, auth = true) {
+  // The folder still names its earlier world while a new one waits. Nobody should have to guess which one a command means.
+  const next = waitingHere.find(entry => entry.world !== saved.world);
+  if (auth && !flags.world && next) throw new Error(`${next.world} still waits for approval in this folder. Run "status" to finish it, or name the world this command is for with --world.`);
   if (auth && !key) throw new Error(`No access to ${world || 'a world'} yet. Run "connect --url <arrival url>" and have the owner approve.`);
   const response = await fetch(origin + path, {
     method,
@@ -36,47 +102,62 @@ async function call(method, path, body, auth = true) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || `Citygate answered ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(data.message || `Citygate answered ${response.status}`), {status: response.status});
   return data;
 }
 const need = (value, name) => { if (!value || value === true) throw new Error(`Missing --${name}`); return value; };
 const print = value => console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
-const remember = (id, token) => {
-  mkdirSync(dirname(CREDENTIALS), {recursive: true});
-  writeFileSync(CREDENTIALS, JSON.stringify({...read(CREDENTIALS), [`${origin} ${id}`]: token}, null, 2) + '\n');
-  try { chmodSync(CREDENTIALS, 0o600); } catch {}
+// Files only this user may read, outside the project.
+const keep = (path, data) => {
+  mkdirSync(dirname(path), {recursive: true, mode: 0o700});
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n', {mode: 0o600});
+  try { chmodSync(path, 0o600); } catch {}
 };
+const remember = (id, token) => keep(CREDENTIALS, {...read(CREDENTIALS), [`${origin} ${id}`]: token});
+const forget = code => keep(PENDING, Object.fromEntries(Object.entries(read(PENDING)).filter(([, entry]) => entry.code !== code && Date.parse(entry.expires) > Date.now())));
 
+// Asks until the owner decides. Exit codes: 0 approved, 1 denied or ended, 2 still waiting.
 async function wait(code, id) {
-  const until = Date.now() + 15 * 60_000;
+  const minutes = Number(flags.wait ?? 15);
+  if (!Number.isFinite(minutes) || minutes < 0) throw new Error('--wait is a number of minutes.');
+  const until = Date.now() + minutes * 60_000;
+  const later = () => { print(`\nNot approved yet. Continue with:  ${SELF} status`); process.exit(2); };
+  process.once('SIGINT', later);
   process.stdout.write('Waiting for approval');
-  while (Date.now() < until) {
-    const status = await call('POST', '/api/connect/status', {connect_code: code}, false);
-    if (status.status === 'approved') {
+  for (;;) {
+    let status;
+    // A dropped connection or a busy server says nothing about the approval, so it only means asking again.
+    try { status = await call('POST', '/api/connect/status', {connect_code: code}, false); }
+    catch (error) { if (error.status && error.status < 500 && error.status !== 429) throw error; }
+    if (status?.status === 'approved') {
       id = status.world || id;
       remember(id, status.access_token);
+      forget(code);
       writeFileSync(FILE, JSON.stringify({citygate: origin, world: id}, null, 2) + '\n');
-      print(`\nApproved. Access for this world is kept in ${CREDENTIALS} for 90 days.\nNext: node citygate.mjs settings`);
+      print(`\nApproved. This folder now works with ${id}. Its access is kept in ${CREDENTIALS} for 90 days.\nNext: ${SELF} settings`);
       return;
     }
-    if (status.status !== 'waiting') { print(`\n${status.note || status.status}`); process.exit(1); }
-    process.stdout.write('.');
-    await new Promise(r => setTimeout(r, 3000));
+    if (status && status.status !== 'waiting') { forget(code); print(`\n${status.note || status.status}`); process.exit(1); }
+    if (Date.now() >= until) later();
+    process.stdout.write(status ? '.' : '?');
+    await new Promise(r => setTimeout(r, Math.max(0, Math.min(3000, until - Date.now()))));
   }
-  print(`\nStill not approved. Run this again when it is:  node citygate.mjs status ${code}`);
 }
 
 // Merge proofs by world in multi-world manifests. Never overwrite malformed
 // input or repurpose another world's path.
-function placeProof(out, proof) {
+// shared: a page at the top of a shared host uses the host's file, next to whatever is listed there.
+const FILE_BYTES = 64 * 1024;
+function placeProof(out, proof, shared) {
   const current = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
   if (!current || typeof current !== 'object' || Array.isArray(current) ||
       ('worlds' in current && !Array.isArray(current.worlds))) throw new Error('Check the manifest format first.');
   let next;
-  if (proof.scope || current.worlds) {
+  if (proof.scope || current.worlds || (shared && current.world && current.world !== proof.world)) {
     if (!current.worlds && !current.world && Object.keys(current).length) throw new Error('Give the existing manifest its world id before adding a scope.');
     const worlds = current.worlds || (current.world ? [current] : []);
-    if (worlds.some(w => w.world !== proof.world && w.scope === proof.scope)) throw new Error('That scope already belongs to another manifest entry.');
+    const other = worlds.find(w => w.world !== proof.world && w.scope === proof.scope);
+    if (other && !(shared && !proof.scope)) throw new Error(proof.scope ? `The scope ${proof.scope} already belongs to "${other.world}" in ${out}.` : `${out} already lists "${other.world}" without a scope, and one site has one such world. The file was left as it was. Correct that entry's "world" to "${proof.world}" if it is this world, or connect this one with --scope.`);
     const i = worlds.findIndex(w => w.world === proof.world);
     if (i < 0) worlds.push(proof);
     else {
@@ -85,11 +166,17 @@ function placeProof(out, proof) {
     }
     next = {...(current.worlds ? current : {}), worlds};
   } else {
-    if (current.world && current.world !== proof.world) throw new Error('The existing manifest belongs to a different world.');
+    if (current.world && current.world !== proof.world) throw new Error(`${out} says "world": "${current.world}", but Citygate knows this site as "${proof.world}". The file was left as it was.\nIf this is that world, change "world" in the file to "${proof.world}" and run connect again: the gates in the file stay.\nIf the file belongs to another project, point --public at the right folder. A new --id does not replace "${proof.world}".`);
     next = {...current, ...proof};
   }
+  // Indented while it fits. Citygate does not read a larger file, and the worlds already in it would stop updating.
+  const size = text => Buffer.byteLength(text);
+  const compact = JSON.stringify(next) + '\n';
+  const text = size(JSON.stringify(next, null, 2) + '\n') <= FILE_BYTES ? JSON.stringify(next, null, 2) + '\n' : compact;
+  if (size(text) > FILE_BYTES) throw new Error(`${out} would have ${size(text)} bytes with this world, and Citygate reads files up to ${FILE_BYTES} bytes. The file was left as it was. Shorten gate labels, places or styles, or move a world to its own site.`);
   mkdirSync(dirname(out), {recursive: true});
-  writeFileSync(out, JSON.stringify(next, null, 2) + '\n');
+  writeFileSync(out, text);
+  return text === compact;
 }
 
 // Optional, first-load check only. No cookies or CLI credentials in Chromium.
@@ -126,21 +213,27 @@ const commands = {
     const body = {url: need(flags.url, 'url')};
     for (const name of ['name', 'description', 'id', 'scope']) if (typeof flags[name] === 'string') body[name] = flags[name];
     const started = await call('POST', '/api/connect', body, false);
+    // Kept before anything else, so the request survives a closed terminal.
+    keep(PENDING, {...read(PENDING), [`${origin} ${started.world}`]: {code: started.connect_code, world: started.world, origin, folder: process.cwd(), expires: started.expires, at: Date.now()}});
     const out = typeof flags.public === 'string' ? `${flags.public.replace(/\/+$/, '')}/.well-known/citygate.json` : null;
     if (!started.connected) {
       if (out) {
-        placeProof(out, started.proof.content);
-        print(`Wrote the proof into ${out}. Deploy it at ${started.proof.file} now.`);
+        const compact = placeProof(out, started.proof.content, started.proof.shared);
+        print(`Wrote the proof into ${out}. Deploy it at ${started.proof.file} now.${compact ? `\nThe file is written without spaces, because Citygate reads up to ${FILE_BYTES / 1024} KB. Keep it that way in your build.` : ''}`);
       } else if (started.proof.content.scope) {
         print(`Add this entry to the worlds array at ${started.proof.file}, then deploy:\n  ${JSON.stringify(started.proof.content)}`);
       } else {
-        print(`Put these two fields into ${started.proof.file} (next to "gates") and deploy:\n  "world": "${started.proof.content.world}", "token": "${started.proof.content.token}"`);
+        print(`Put these two fields into ${started.proof.file} (next to "gates") and deploy:\n  "world": "${started.proof.content.world}", "token": "${started.proof.content.token}"\nIf the file has a "worlds" list, add this to that list instead and keep the other entries:\n  ${JSON.stringify(started.proof.content)}`);
       }
+      if (started.proof.note) print(started.proof.note);
     }
     print(`\nThe owner opens this link, signs in and approves:\n  ${started.approve_url}\n`);
     await wait(started.connect_code, started.world);
   },
-  async status() { await wait(need(words[0], 'connect code'), flags.world || saved.world); },
+  async status() {
+    if (!words[0] && !resumed) throw new Error(`No connection${flags.world ? ` for ${flags.world}` : ''} waits for approval in this folder. Start one with "connect --url <arrival url>".`);
+    await wait(words[0] || resumed.code, resumed?.world || world);
+  },
   async doctor() {
     const report = await call('GET', `/api/worlds/${encodeURIComponent(need(world, 'world'))}/doctor`);
     if (flags.browser) {
@@ -151,20 +244,47 @@ const commands = {
     else {
       print(`${report.world} · ${report.status}`);
       for (const check of report.checks) print(`${check.status.padEnd(8)} ${check.id.padEnd(13)} ${check.message}`);
-      print(`Manifest: ${report.manifest.url}\nPrivate owner sandbox: ${report.sandbox}`);
+      print(`Manifest: ${report.manifest.url}${report.manifest.checkedAt ? `, last read ${report.manifest.checkedAt}` : ''}. After a deploy: ${SELF} reread\nPrivate owner sandbox: ${report.sandbox}`);
     }
     if (report.status === 'blocked') process.exitCode = 1;
     else if (flags.strict && report.status !== 'ok') process.exitCode = 2;
   },
   async settings() { print(await call('GET', `/api/worlds/${need(world, 'world')}/settings`)); },
+  async reread() {
+    const row = await call('POST', `/api/worlds/${need(world, 'world')}/file`);
+    const lead = to => (to == null ? 'shut' : Array.isArray(to) ? to.join(', ') : to);
+    print(row.fileError ? `The file could not be read, so the gates stay as they were: ${row.fileError}`
+      : row.gatesFromFile ? 'Read the file now. Gates in it:' : 'Read now. The file lists no gates; these were placed through the API:');
+    for (const gate of row.gates || []) print(`  ${gate.id.padEnd(20)} ${lead(gate.to)}${gate.where ? `  (${gate.where})` : ''}`);
+    for (const problem of row.problems || []) print(`Problem: ${problem}`);
+    if (row.fileError || row.problems?.length) process.exitCode = 1;
+    else if ((row.gates || []).some(gate => gate.to == null)) print(`\nA new gate starts shut. Point it with: ${SELF} set --gate <id> --to <world>`);
+  },
   async set() {
-    const changes = typeof flags.json === 'string' ? JSON.parse(readFileSync(flags.json, 'utf8')) : {};
-    for (const name of ['visibility', 'entry', 'names']) if (typeof flags[name] === 'string') changes[name] = flags[name];
-    if (typeof flags.gate === 'string') changes.gates = {...changes.gates, [flags.gate]: {to: flags.to === 'none' ? null : need(flags.to, 'to')}};
+    const changes = flags.json ? JSON.parse(readFileSync(flags.json, 'utf8')) : {};
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error(`${flags.json} must hold a JSON object of settings.`);
+    for (const name of ['visibility', 'entry', 'names']) {
+      if (!flags[name]) continue;
+      if (changes[name] !== undefined) throw new Error(`${flags.json} and --${name} both set ${name}. Keep one.`);
+      changes[name] = flags[name];
+    }
+    if (flags.gate || flags.to) {
+      const id = need(flags.gate, 'gate');
+      const to = need(flags.to, 'to');
+      const ids = to.split(',').map(part => part.trim());
+      for (const part of ids) if (part !== '*' && !/^[a-z0-9-]{1,40}$/.test(part)) throw new Error(`"${part}" is not a world id. ${STAR}`);
+      if (ids.length > 1 && ids.some(part => ['*', 'random', 'back', 'none'].includes(part))) throw new Error('A list of destinations holds world ids only, like --to cove,mill.');
+      const gates = Array.isArray(changes.gates) ? Object.fromEntries(changes.gates.map(g => [g.id, g])) : changes.gates;
+      if (gates?.[id]?.to !== undefined) throw new Error(`${flags.json} and --to both say where ${id} leads. Keep one.`);
+      changes.gates = {...gates, [id]: {...gates?.[id], to: to === 'none' ? null : ids.length > 1 ? ids : to}};
+    }
+    if (!Object.keys(changes).length) throw new Error('Nothing to change. Give --gate and --to, --visibility, --entry, --names or --json <file>.');
     print(await call('PUT', `/api/worlds/${need(world, 'world')}/settings`, changes));
   },
   async stats() {
-    const s = await call('GET', `/api/worlds/${need(world, 'world')}/stats?days=${Number(flags.days) || 30}`);
+    const days = Number(flags.days ?? 30);
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error('--days is a whole number from 1 to 90.');
+    const s = await call('GET', `/api/worlds/${need(world, 'world')}/stats?days=${days}`);
     const list = rows => rows.map(r => `${r.world} ${r.travelers}`).join(', ') || 'nobody yet';
     print(`${s.world}, last ${s.days} days: ${s.started ?? s.arrivals} starts, ${s.read ?? 'unknown'} passes read, ${s.ready ?? 'unknown'} scenes ready
   continued: ${s.onward ?? 'unknown'}, returned: ${s.returned ?? 'unknown'}
@@ -190,11 +310,24 @@ const commands = {
   async update() {
     const changes = {};
     for (const name of ['name', 'description', 'url']) if (typeof flags[name] === 'string') changes[name] = flags[name];
+    if (!Object.keys(changes).length) throw new Error('Nothing to change. Give --name, --description or --url.');
     print(await call('PATCH', `/api/worlds/${need(world, 'world')}`, changes));
   },
   async worlds() {
-    const {worlds} = await call('GET', `/api/worlds${words[0] ? `?q=${encodeURIComponent(words[0])}` : ''}`, null, false);
-    print(worlds.map(w => `${w.id.padEnd(24)} ${w.name}  (${w.gates.length} gates)  ${w.url}`).join('\n') || 'No worlds yet.');
+    const page = cursor => call('GET', `/api/worlds?${new URLSearchParams({...(words[0] ? {q: words[0]} : {}), ...(cursor ? {cursor} : {})})}`, null, false);
+    const line = w => `${w.id.padEnd(24)} ${w.name}  (${w.gates.length} gates)  ${w.url}`;
+    // Pages are cut by position. A world connected meanwhile can move one onto the next page, so each is printed once.
+    const seen = new Set();
+    let total, next;
+    do {
+      const got = await page(next);
+      if (got.next && got.next === next) break;
+      ({total, next} = got);
+      for (const w of got.worlds) if (!seen.has(w.id)) { seen.add(w.id); print(line(w)); }
+    } while (flags.all && next);
+    if (!seen.size) print(words[0] ? `No world matches "${words[0]}".` : 'No worlds yet.');
+    // A note for people, not part of the list.
+    if (next) console.error(`\nShowing ${seen.size} of ${total} worlds. For the rest: ${SELF} worlds${words[0] ? ` "${words[0]}"` : ''} --all, or add a word to search for.`);
   },
   async show() { print(await call('GET', `/api/worlds/${words[0] || need(world, 'world')}`, null, false)); },
   async guide() { print(await (await fetch(`${origin}/api/guide?topic=${words[0] || 'overview'}`)).text()); },
@@ -204,20 +337,24 @@ const help = `Citygate CLI  (${origin})
 
   connect --url <arrival url> [--name <name>] [--public <folder>] [--scope /games/cove]   connect a world, or get access to one
   doctor [--browser] [--json] [--strict]                       inspect gates, return routes, manifest, health and readiness
-  status <connect code>                                         keep waiting for that approval
+  status [--world <id>] [--wait <minutes>]                      continue waiting for an approval started in this folder
   settings                                                      everything Citygate holds about the world, and the routes it enforces
-  set --json <file> | --gate <id> --to <world|*|random|back|none> | --visibility public|hidden | --entry open|account
+  reread                                                        read the world's citygate.json now, right after a deploy that changed it
+  set --json <file> | --gate <id> --to <world|world,world|'*'|random|back|none> | --visibility public|hidden | --entry open|account | --names all|signed-in
                                                                 change what the owner decided (same fields as configure_world)
   stats [--days 30]                                             travelers in and out, and through which worlds
-  worlds [search]                                               list connected worlds
+  update [--name <name>] [--description <text>] [--url <url>]   change how the world introduces itself
+  worlds [search] [--all]                                       list connected worlds, the first 50 or all of them
   show [world]                                                  show one world
   guide [overview|manage|web|three|gates|protocol]              the integration guide
   admin reports | show | suspend | restore <world>              operators only, needs CITYGATE_ADMIN_KEY
 
+Commands about one world use the one this folder is connected to, or --world <id>. Write options as --name value or
+--name=value. connect and status exit with 0 once approved, 1 when refused or ended, 2 while still waiting. An option that is unknown, repeated or empty stops the command before anything is sent.
 Gates are placed in the world's own /.well-known/citygate.json (guide gates).`;
 
 try {
-  if (!commands[command]) print(help);
+  if (asksHelp) print(help);
   else await commands[command]();
 } catch (error) {
   console.error(`citygate: ${error.message}`);

@@ -8,6 +8,8 @@ export interface RingStyle {
   preset?: 'ring' | 'arch' | 'plain'
   label?: string
   light?: boolean
+  /** true: no motion. false: always animated. Left out or null: follows prefers-reduced-motion. */
+  still?: boolean | null
 }
 export function createRing(THREE: typeof import('three'), options?: RingStyle): {
   group: Group
