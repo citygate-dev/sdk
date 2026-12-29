@@ -124,9 +124,23 @@
     button.title = 'Travel to another world through Citygate';
     stack.append(button);
     // Which gate the button opens, checked against the world's record. Resolves to a gate id, or to null when the tag has
-    // to name one. Without a record (Citygate cannot be reached, or the world is new) the tag's own choice stands.
+    // to name one. A lookup that failed is not an answer: it is made again, never replaced by a guess.
     const named = option('gate');
-    const chosen = Citygate.world(world).then(({gates = []}) => {
+    // A page whose own policy forbids the lookup can never make it. There the tag keeps to main, as documented.
+    let barred = false;
+    document.addEventListener('securitypolicyviolation', event => {
+      if (event.effectiveDirective === 'connect-src' && event.blockedURI.startsWith(origin)) barred = true;
+    });
+    const discover = () => Citygate.world(world).catch(async error => {
+      // Citygate does not know the world yet. The jump says so.
+      if (error.status === 404) return {gates: []};
+      if (!error.status) await new Promise(done => setTimeout(done));
+      if (barred) {
+        if (!named) console.warn(`Citygate: this page's Content-Security-Policy does not allow connect-src ${origin}, so its gates cannot be looked up. The button uses "main". Allow it, or name the gate with data-gate.`);
+        return {gates: []};
+      }
+      throw error;
+    }).then(({gates = []}) => {
       const found = gates.find(g => g.id === (named || 'main')) || (!named && gates.length === 1 ? gates[0] : null);
       if (found && !option('label') && found.label) button.querySelector('.label').textContent = found.label;
       if (found) return found.id;
@@ -135,14 +149,27 @@
       if (named) console.warn(`Citygate: "${world}" has no gate "${named}" yet. Its gates: ${ids || 'none'}. Check data-gate or your citygate.json.`);
       else if (ids) console.warn(`Citygate: "${world}" has several gates and none is called "main". Add data-gate to the gate.js tag with one of: ${ids}.`);
       return named || (ids ? null : 'main');
-    }).catch(() => named || 'main');
+    });
+    let chosen, late = 0;
+    const look = () => { chosen = discover(); chosen.catch(() => { chosen = null; }); return chosen; };
+    look();
     // The browser's Back can bring this page back as it was left, with the button still disabled.
     window.addEventListener('pageshow', event => { if (event.persisted) button.disabled = false; });
     button.addEventListener('click', async () => {
       if (button.disabled) return;
       button.disabled = true;
-      // Citygate being slow never holds a traveler back for long.
-      const gate = named || await Promise.race([chosen, new Promise(done => setTimeout(done, 3000, 'main'))]);
+      let gate = named;
+      if (!gate) {
+        // Three seconds, then the traveler gets the button back. A slow answer still counts for the next click.
+        try { gate = await Promise.race([chosen || look(), new Promise((_, stop) => setTimeout(stop, 3000))]); }
+        catch {
+          // Twice in vain: the next click asks again instead of waiting for the same answer.
+          if (late++) chosen = null;
+          button.disabled = false;
+          toast('Citygate did not answer.<small>You are still here. Try the gate again in a moment.</small>');
+          return;
+        }
+      }
       if (!gate) {
         button.disabled = false;
         toast('This gate is not set up yet.<small>Site owner: name the gate with data-gate in the gate.js tag.</small>');

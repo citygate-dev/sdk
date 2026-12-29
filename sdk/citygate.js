@@ -302,7 +302,7 @@ export async function verifyPass(token, {world} = {}) {
 /** A world's public record: name, arrival URL and gates with labels and styles. */
 export async function world(id) {
   const response = await fetch(new URL(`/api/worlds/${encodeURIComponent(id)}`, base()), {mode: 'cors'});
-  if (!response.ok) throw new Error(`Citygate: world ${id} not found`);
+  if (!response.ok) throw Object.assign(new Error(response.status === 404 ? `Citygate: world ${id} not found` : `Citygate: world ${id} could not be read`), {status: response.status});
   return response.json();
 }
 

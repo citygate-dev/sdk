@@ -81,10 +81,12 @@ try {
 }
 const read = path => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return {}; } };
 const saved = read(FILE);
-// Connections started in this folder that nobody approved yet, newest first.
-const waitingHere = Object.entries(read(PENDING)).map(([id, entry]) => ({id, ...entry}))
-  .filter(entry => entry.folder === process.cwd() && Date.parse(entry.expires) > Date.now()).sort((a, b) => b.at - a.at);
-const resumed = command === 'status' ? waitingHere.find(entry => (words[0] ? entry.code === words[0] : !flags.world || entry.world === flags.world)) : null;
+// Connections started in this folder, newest first: those nobody approved yet, and those that ended without approval.
+const startedHere = Object.values(read(PENDING)).filter(entry => entry.folder === process.cwd()).sort((a, b) => b.at - a.at);
+const over = entry => Boolean(entry.ended) || !(Date.parse(entry.expires) > Date.now());
+const waitingHere = startedHere.filter(entry => !over(entry));
+const wanted = flags.citygate?.replace(/\/+$/, '');
+const resumed = command === 'status' ? waitingHere.find(entry => (words[0] ? entry.code === words[0] : (!flags.world || entry.world === flags.world) && (!wanted || entry.origin === wanted))) : null;
 const origin = String(resumed?.origin || flags.citygate || process.env.CITYGATE_URL || saved.citygate || DEFAULT).replace(/\/+$/, '');
 const world = flags.world || saved.world;
 const credentials = read(CREDENTIALS);
@@ -94,6 +96,8 @@ async function call(method, path, body, auth = true) {
   // The folder still names its earlier world while a new one waits. Nobody should have to guess which one a command means.
   const next = waitingHere.find(entry => entry.world !== saved.world);
   if (auth && !flags.world && next) throw new Error(`${next.world} still waits for approval in this folder. Run "status" to finish it, or name the world this command is for with --world.`);
+  const ended = startedHere.find(entry => over(entry) && !entry.passed && entry.world !== saved.world);
+  if (auth && !flags.world && saved.world && ended) throw new Error(`The connection for ${ended.world} started in this folder ended without approval, and the folder still names ${saved.world}. Start it again with "connect", or say which world you mean with --world ${saved.world}.`);
   if (auth && !key) throw new Error(`No access to ${world || 'a world'} yet. Run "connect --url <arrival url>" and have the owner approve.`);
   const response = await fetch(origin + path, {
     method,
@@ -103,6 +107,8 @@ async function call(method, path, body, auth = true) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.message || `Citygate answered ${response.status}`), {status: response.status});
+  // Naming the folder's own world settles which one it works with.
+  if (auth && flags.world && flags.world === saved.world && startedHere.some(over)) settle();
   return data;
 }
 const need = (value, name) => { if (!value || value === true) throw new Error(`Missing --${name}`); return value; };
@@ -114,7 +120,17 @@ const keep = (path, data) => {
   try { chmodSync(path, 0o600); } catch {}
 };
 const remember = (id, token) => keep(CREDENTIALS, {...read(CREDENTIALS), [`${origin} ${id}`]: token});
-const forget = code => keep(PENDING, Object.fromEntries(Object.entries(read(PENDING)).filter(([, entry]) => entry.code !== code && Date.parse(entry.expires) > Date.now())));
+// One request per folder, service and world, so two projects connecting the same world never replace each other's.
+// Requests of other folders that ran out are kept for a month: their folders have not been told yet.
+const MONTH = 30 * 86_400_000;
+const pending = change => keep(PENDING, Object.fromEntries(Object.entries(read(PENDING)).filter(([, entry]) => Date.parse(entry.expires) + MONTH > Date.now()).flatMap(([id, entry]) => {
+  const next = change(entry);
+  return next ? [[id, next]] : [];
+})));
+// This folder's world is decided: what ended here without approval no longer matters.
+// A request still waiting here can be finished with status; if it never is, the later decision stands (passed).
+const settle = code => pending(entry => (entry.code === code ? null : entry.folder !== process.cwd() ? entry : over(entry) ? null : code ? {...entry, passed: true} : entry));
+const end = code => pending(entry => (entry.code === code ? {...entry, ended: true} : entry));
 
 // Asks until the owner decides. Exit codes: 0 approved, 1 denied or ended, 2 still waiting.
 async function wait(code, id) {
@@ -132,12 +148,12 @@ async function wait(code, id) {
     if (status?.status === 'approved') {
       id = status.world || id;
       remember(id, status.access_token);
-      forget(code);
+      settle(code);
       writeFileSync(FILE, JSON.stringify({citygate: origin, world: id}, null, 2) + '\n');
       print(`\nApproved. This folder now works with ${id}. Its access is kept in ${CREDENTIALS} for 90 days.\nNext: ${SELF} settings`);
       return;
     }
-    if (status && status.status !== 'waiting') { forget(code); print(`\n${status.note || status.status}`); process.exit(1); }
+    if (status && status.status !== 'waiting') { end(code); print(`\n${status.note || status.status}`); process.exit(1); }
     if (Date.now() >= until) later();
     process.stdout.write(status ? '.' : '?');
     await new Promise(r => setTimeout(r, Math.max(0, Math.min(3000, until - Date.now()))));
@@ -214,7 +230,8 @@ const commands = {
     for (const name of ['name', 'description', 'id', 'scope']) if (typeof flags[name] === 'string') body[name] = flags[name];
     const started = await call('POST', '/api/connect', body, false);
     // Kept before anything else, so the request survives a closed terminal.
-    keep(PENDING, {...read(PENDING), [`${origin} ${started.world}`]: {code: started.connect_code, world: started.world, origin, folder: process.cwd(), expires: started.expires, at: Date.now()}});
+    settle();
+    keep(PENDING, {...read(PENDING), [`${origin} ${started.world} ${process.cwd()}`]: {code: started.connect_code, world: started.world, origin, folder: process.cwd(), expires: started.expires, at: Date.now()}});
     const out = typeof flags.public === 'string' ? `${flags.public.replace(/\/+$/, '')}/.well-known/citygate.json` : null;
     if (!started.connected) {
       if (out) {
@@ -254,7 +271,7 @@ const commands = {
     const row = await call('POST', `/api/worlds/${need(world, 'world')}/file`);
     const lead = to => (to == null ? 'shut' : Array.isArray(to) ? to.join(', ') : to);
     print(row.fileError ? `The file could not be read, so the gates stay as they were: ${row.fileError}`
-      : row.gatesFromFile ? 'Read the file now. Gates in it:' : 'Read now. The file lists no gates; these were placed through the API:');
+      : row.gatesFromFile ? 'Read the file now. Gates in it:' : row.gatesFrom === 'default' ? 'Read now. The file lists no gates; this is the one Citygate gives every world:' : 'Read now. The file lists no gates; these were placed through the API:');
     for (const gate of row.gates || []) print(`  ${gate.id.padEnd(20)} ${lead(gate.to)}${gate.where ? `  (${gate.where})` : ''}`);
     for (const problem of row.problems || []) print(`Problem: ${problem}`);
     if (row.fileError || row.problems?.length) process.exitCode = 1;
@@ -263,6 +280,13 @@ const commands = {
   async set() {
     const changes = flags.json ? JSON.parse(readFileSync(flags.json, 'utf8')) : {};
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error(`${flags.json} must hold a JSON object of settings.`);
+    // As an object a repeated id cannot be seen, and joining the entries would drop settings of one of them.
+    if (Array.isArray(changes.gates)) {
+      const ids = changes.gates.map(gate => gate?.id);
+      if (ids.some(id => typeof id !== 'string')) throw new Error(`Each gate in ${flags.json} needs its id.`);
+      const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+      if (twice !== undefined) throw new Error(`${flags.json} lists the gate ${twice} twice. Put its settings into one entry.`);
+    }
     for (const name of ['visibility', 'entry', 'names']) {
       if (!flags[name]) continue;
       if (changes[name] !== undefined) throw new Error(`${flags.json} and --${name} both set ${name}. Keep one.`);
