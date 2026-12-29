@@ -90,14 +90,22 @@ const resumed = command === 'status' ? waitingHere.find(entry => (words[0] ? ent
 const origin = String(resumed?.origin || flags.citygate || process.env.CITYGATE_URL || saved.citygate || DEFAULT).replace(/\/+$/, '');
 const world = flags.world || saved.world;
 const credentials = read(CREDENTIALS);
+// The world this folder works with is an id at one service. The same id at another service is another world.
+const home = {world: saved.world, origin: String(saved.citygate || DEFAULT).replace(/\/+$/, '')};
+const another = entry => entry.world !== home.world || entry.origin !== home.origin;
+// Naming the world settles which one a command means, unless a request here is for that id at another service.
+const unsettled = entry => another(entry) && (!flags.world || (entry.world === flags.world && entry.origin !== origin && !flags.citygate));
+const at = entry => (entry.origin === home.origin ? entry.world : `${entry.world} at ${entry.origin}`);
 const key = process.env.CITYGATE_KEY || credentials[`${origin} ${world}`];
 
 async function call(method, path, body, auth = true) {
   // The folder still names its earlier world while a new one waits. Nobody should have to guess which one a command means.
-  const next = waitingHere.find(entry => entry.world !== saved.world);
-  if (auth && !flags.world && next) throw new Error(`${next.world} still waits for approval in this folder. Run "status" to finish it, or name the world this command is for with --world.`);
-  const ended = startedHere.find(entry => over(entry) && !entry.passed && entry.world !== saved.world);
-  if (auth && !flags.world && saved.world && ended) throw new Error(`The connection for ${ended.world} started in this folder ended without approval, and the folder still names ${saved.world}. Start it again with "connect", or say which world you mean with --world ${saved.world}.`);
+  const next = waitingHere.find(unsettled);
+  const naming = entry => (entry.origin === home.origin ? '--world' : '--world and --citygate');
+  if (auth && next) throw new Error(`${at(next)} still waits for approval in this folder. Run "status" to finish it, or name the world this command is for with ${naming(next)}.`);
+  const ended = startedHere.find(entry => over(entry) && !entry.passed && unsettled(entry));
+  const meant = `--world ${flags.world || saved.world}${ended?.origin === home.origin ? '' : ` --citygate ${origin}`}`;
+  if (auth && saved.world && ended) throw new Error(`The connection for ${at(ended)} started in this folder ended without approval, and the folder still names ${saved.world}${ended.origin === home.origin ? '' : ` at ${home.origin}`}. Start it again with "connect", or say which world you mean with ${meant}.`);
   if (auth && !key) throw new Error(`No access to ${world || 'a world'} yet. Run "connect --url <arrival url>" and have the owner approve.`);
   const response = await fetch(origin + path, {
     method,
@@ -108,7 +116,7 @@ async function call(method, path, body, auth = true) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(data.message || `Citygate answered ${response.status}`), {status: response.status});
   // Naming the folder's own world settles which one it works with.
-  if (auth && flags.world && flags.world === saved.world && startedHere.some(over)) settle();
+  if (auth && flags.world && flags.world === home.world && origin === home.origin && startedHere.some(over)) settle();
   return data;
 }
 const need = (value, name) => { if (!value || value === true) throw new Error(`Missing --${name}`); return value; };
@@ -195,6 +203,26 @@ function placeProof(out, proof, shared) {
   return text === compact;
 }
 
+// The root of a shared host uses the same file as the pages at its top, like /game.html, which are worlds of their own.
+// True when every other world listed without a scope is known to be such a page. A world Citygate cannot place may as
+// well be this same site under an earlier id, so then nothing is written and a person decides.
+async function besidePages(out, started) {
+  let current;
+  try { current = JSON.parse(readFileSync(out, 'utf8')); } catch { return false; }
+  const listed = [Array.isArray(current?.worlds) ? current.worlds : [current]].flat().filter(entry => entry?.world && !entry.scope && entry.world !== started.world);
+  // Already side by side in the list: someone decided that, for example after the message below.
+  if (Array.isArray(current?.worlds) && current.worlds.some(entry => entry?.world === started.world && !entry.scope)) return true;
+  const host = new URL(flags.url).origin;
+  const isPage = address => { try { const url = new URL(address); return url.origin === host && /^\/[^/]+\.html?$/i.test(url.pathname); } catch { return false; } };
+  for (const {world: id} of listed) {
+    const here = startedHere.find(entry => entry.world === id && entry.origin === origin)?.url;
+    const address = here || (await call('GET', `/api/worlds/${encodeURIComponent(id)}`, null, false).catch(() => null))?.url;
+    if (isPage(address)) continue;
+    throw new Error(`${out} lists "${id}"${address ? ` (${address})` : ''}, and Citygate knows ${host}/ as "${started.world}". The file was left as it was.\nIf "${id}" is this same site, change its "world" to "${started.world}" and run connect again: the gates in the file stay.\nIf "${id}" is a page of its own on this host, make the file a list with its whole entry and this one, then run connect again:\n  {"worlds": [{"world": "${id}", …}, ${JSON.stringify({...started.proof.content, token: '…'})}]}\nIf the file belongs to another project, point --public at the right folder.`);
+  }
+  return listed.length > 0;
+}
+
 // Optional, first-load check only. No cookies or CLI credentials in Chromium.
 // A script tag alone cannot establish that a game is ready or a gate works.
 async function browserCheck(url) {
@@ -231,13 +259,13 @@ const commands = {
     const started = await call('POST', '/api/connect', body, false);
     // Kept before anything else, so the request survives a closed terminal.
     settle();
-    keep(PENDING, {...read(PENDING), [`${origin} ${started.world} ${process.cwd()}`]: {code: started.connect_code, world: started.world, origin, folder: process.cwd(), expires: started.expires, at: Date.now()}});
+    keep(PENDING, {...read(PENDING), [`${origin} ${started.world} ${process.cwd()}`]: {code: started.connect_code, world: started.world, url: flags.url, origin, folder: process.cwd(), expires: started.expires, at: Date.now()}});
     const out = typeof flags.public === 'string' ? `${flags.public.replace(/\/+$/, '')}/.well-known/citygate.json` : null;
     if (!started.connected) {
       if (out) {
-        const compact = placeProof(out, started.proof.content, started.proof.shared);
+        const compact = placeProof(out, started.proof.content, started.proof.shared || (started.proof.pages && await besidePages(out, started)));
         print(`Wrote the proof into ${out}. Deploy it at ${started.proof.file} now.${compact ? `\nThe file is written without spaces, because Citygate reads up to ${FILE_BYTES / 1024} KB. Keep it that way in your build.` : ''}`);
-      } else if (started.proof.content.scope) {
+      } else if (started.proof.content.scope || started.proof.fileOnly) {
         print(`Add this entry to the worlds array at ${started.proof.file}, then deploy:\n  ${JSON.stringify(started.proof.content)}`);
       } else {
         print(`Put these two fields into ${started.proof.file} (next to "gates") and deploy:\n  "world": "${started.proof.content.world}", "token": "${started.proof.content.token}"\nIf the file has a "worlds" list, add this to that list instead and keep the other entries:\n  ${JSON.stringify(started.proof.content)}`);
@@ -280,6 +308,13 @@ const commands = {
   async set() {
     const changes = flags.json ? JSON.parse(readFileSync(flags.json, 'utf8')) : {};
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error(`${flags.json} must hold a JSON object of settings.`);
+    const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+    if (changes.gates !== undefined && !Array.isArray(changes.gates)) {
+      if (!plain(changes.gates)) throw new Error(`"gates" in ${flags.json} must be an object by gate id, like {"main": {"to": "a-world"}}.`);
+      // Checked before flags are added to it: joined with them a broken entry would look like a complete one.
+      const broken = Object.keys(changes.gates).find(id => !plain(changes.gates[id]));
+      if (broken !== undefined) throw new Error(`The gate ${broken} in ${flags.json} needs an object, like {"to": "a-world"}. Nothing was changed.`);
+    }
     // As an object a repeated id cannot be seen, and joining the entries would drop settings of one of them.
     if (Array.isArray(changes.gates)) {
       const ids = changes.gates.map(gate => gate?.id);
