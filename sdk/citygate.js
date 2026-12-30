@@ -188,10 +188,12 @@ export function arrival({world, href = globalThis.location?.href, clean = true} 
 // Optional telemetry is deliberately separate from pass verification and never blocks spawning.
 // Start sending the read immediately. ready() is an explicit signal from the engine.
 let arrivalEvent = null;
+// The JSON goes out as text/plain so the browser asks no permission first (no CORS preflight). Azure Static Web Apps
+// answers preflights itself, without the headers of the API, and the browser then drops the report.
 async function acknowledge(event,stage) {
   try {
     const result = await fetch(event.endpoint, {method:'POST',mode:'cors',credentials:'omit',keepalive:true,
-      referrerPolicy:'no-referrer',redirect:'error',headers:{'content-type':'application/json'},
+      referrerPolicy:'no-referrer',redirect:'error',headers:{'content-type':'text/plain'},
       body:JSON.stringify({receipt:event.receipt,stage})});
     return result.ok;
   } catch { return false; }
